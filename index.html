@@ -1,0 +1,1770 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>夜の高速</title>
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden;
+    font-family:"Hiragino Sans","Yu Gothic UI","Meiryo",sans-serif;color:#d9c6a6}
+  #gl,#cockpit{position:fixed;inset:0;width:100%;height:100%;display:block}
+  #dim{position:fixed;inset:0;background:#000;pointer-events:none;opacity:0}
+  body.idle{cursor:none}
+  #title{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:10;
+    background:radial-gradient(ellipse at 50% 55%,rgba(8,9,14,.55) 0%,rgba(0,0,0,.92) 75%);transition:opacity 2s}
+  #title.gone{opacity:0;pointer-events:none}
+  .card{width:min(420px,88vw)}
+  h1{font-weight:300;letter-spacing:.35em;font-size:26px;margin:0 0 8px;color:#e8c89a}
+  .sub{font-size:12.5px;opacity:.55;margin-bottom:30px;line-height:1.8}
+  .row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:13px 0;font-size:13.5px}
+  select,button{background:#0b0b0f;color:#e0cba7;border:1px solid #3a3122;border-radius:3px;padding:5px 8px;font:inherit;font-size:13px}
+  input[type=range]{accent-color:#b98a4e;width:170px}
+  button{cursor:pointer}
+  button.go{margin-top:26px;width:100%;padding:14px;background:transparent;border:1px solid #6b5536;
+    color:#e8c89a;font-size:15px;letter-spacing:.45em}
+  button.go:hover{background:rgba(185,138,78,.08)}
+  .keys{margin-top:22px;font-size:11.5px;opacity:.42;line-height:1.9}
+  #panel{position:fixed;right:18px;bottom:18px;z-index:5;background:rgba(8,8,11,.78);border:1px solid #2a2419;
+    padding:10px 16px;border-radius:6px;width:250px;opacity:0;transition:opacity .8s;pointer-events:none}
+  #panel.show{opacity:1;pointer-events:auto}
+  #panel .row{margin:9px 0;font-size:12.5px}
+  #panel input[type=range]{width:140px}
+  [hidden]{display:none!important}
+  input[type=text]{background:#0b0b0f;color:#e0cba7;border:1px solid #3a3122;border-radius:3px;padding:6px 8px;font:inherit;font-size:12.5px;width:100%;box-sizing:border-box}
+  .note{font-size:11px;opacity:.5;margin-top:-6px;line-height:1.6}
+  #msg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:4;
+    font-size:14px;letter-spacing:.3em;color:#6b5a44;opacity:0;transition:opacity 3s;pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="cockpit"></canvas>
+<div id="dim"></div>
+<div id="msg">おやすみなさい</div>
+
+<div id="title">
+  <div class="card">
+    <h1>夜の高速</h1>
+    <div class="sub">高速道路を、ただ一定の速度で走り続けます。<br>操作は不要です。部屋を暗くして、ぼんやり眺めてください。</div>
+    <div class="row"><span>速度</span>
+      <select id="tSpeed"><option value="80">80 km/h</option><option value="90" selected>90 km/h</option><option value="100">100 km/h</option></select></div>
+    <div class="row"><span>時間帯</span>
+      <select id="tTime"><option value="night">夜</option><option value="dawn">明け方</option><option value="day">昼</option><option value="dusk">夕暮れ</option></select></div>
+    <div class="row"><span>天気</span>
+      <select id="tWeather"><option value="clear">晴れ</option><option value="cloudy">曇り</option><option value="rain">雨</option><option value="fog">霧</option><option value="snow">雪</option><option value="auto">おまかせ（ゆっくり変化）</option></select></div>
+    <div class="row"><span>スリープタイマー</span>
+      <select id="tTimer"><option value="0">なし</option><option value="15">15 分</option><option value="30" selected>30 分</option><option value="45">45 分</option><option value="60">60 分</option><option value="90">90 分</option></select></div>
+    <div class="row"><span>音量</span><input id="tVol" type="range" min="0" max="100" value="55"></div>
+    <div class="row"><span>明るさ</span><input id="tBri" type="range" min="20" max="100" value="85"></div>
+    <div class="row"><span>ラジオ</span>
+      <select id="tRadio"><option value="off">オフ</option><option value="music">深夜の音楽</option><option value="hwy">ハイウェイラジオ</option><option value="net">ネットラジオ</option></select></div>
+    <div class="row"><span>ラジオ音量</span><input id="tRVol" type="range" min="0" max="100"></div>
+    <div id="tNetRow" hidden>
+      <div class="row"><input id="tNet" type="text" placeholder="配信URL（mp3 / aac のストリーム）"></div>
+      <div class="note">例: https://ice1.somafm.com/dronezone-128-mp3（アンビエント）</div>
+    </div>
+    <div class="row"><span>ダッシュボード</span>
+      <select id="tDash"><option value="1" selected>表示</option><option value="0">非表示</option></select></div>
+    <button class="go" id="go">出 発</button>
+    <div class="keys">F 全画面 ／ Space 一時停止 ／ M ミュート ／ H ダッシュボード ／ R ラジオ切替 ／ T 時間帯 ／ W 天気<br>
+      タイマー終了時は最後の2分で音と画面がゆっくり消えます。</div>
+  </div>
+</div>
+
+<div id="panel">
+  <div class="row"><span>音量</span><input id="pVol" type="range" min="0" max="100"></div>
+  <div class="row"><span>明るさ</span><input id="pBri" type="range" min="20" max="100"></div>
+  <div class="row"><span>速度</span>
+    <select id="pSpeed"><option value="80">80 km/h</option><option value="90">90 km/h</option><option value="100">100 km/h</option></select></div>
+  <div class="row"><span>時間帯</span>
+    <select id="pTime"><option value="night">夜</option><option value="dawn">明け方</option><option value="day">昼</option><option value="dusk">夕暮れ</option></select></div>
+  <div class="row"><span>天気</span>
+    <select id="pWeather"><option value="clear">晴れ</option><option value="cloudy">曇り</option><option value="rain">雨</option><option value="fog">霧</option><option value="snow">雪</option><option value="auto">おまかせ</option></select></div>
+  <div class="row"><span>ラジオ</span>
+    <select id="pRadio"><option value="off">オフ</option><option value="music">深夜の音楽</option><option value="hwy">ハイウェイラジオ</option><option value="net">ネットラジオ</option></select></div>
+  <div class="row"><span>ラジオ音量</span><input id="pRVol" type="range" min="0" max="100"></div>
+  <div class="row" id="pRStatus" hidden></div>
+  <div class="row"><span id="pTimer">タイマー: なし</span><button id="pTimerOff">解除</button></div>
+  <div class="row"><button id="pPause">一時停止</button><button id="pFull">全画面</button></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+"use strict";
+// ================= 調整用パラメータ =================
+const CFG = {
+  fogScale: 1.0,        // 霧の濃さの倍率（大きいほど遠くが見えない）
+  aheadChunks: 7,       // 先読みする道路チャンク数（×100m）
+  fadeSec: 120,         // タイマー終了前のフェードアウト秒数
+  pixelRatioMax: 1.5,   // 描画解像度の上限（重い場合は1に）
+};
+const CH = 100, STEP = 2;           // チャンク長 / サンプル間隔 (m)
+const FOG = new THREE.Color(0.028, 0.032, 0.048);
+
+// ================= 設定の保存（任意） =================
+const settings = { speed: 90, timer: 30, vol: 55, bri: 85, dash: 1, radio: 'music', rvol: 40, netUrl: '', time: 'night', weather: 'clear' };
+try { Object.assign(settings, JSON.parse(localStorage.getItem('nightHighway') || '{}')); } catch (e) {}
+function saveSettings() { try { localStorage.setItem('nightHighway', JSON.stringify(settings)); } catch (e) {} }
+
+// ================= 乱数 =================
+function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;}}
+const rnd = mulberry((Date.now() % 1e9) | 0);
+const PH = [rnd()*6.28, rnd()*6.28, rnd()*6.28, rnd()*6.28, rnd()*6.28];
+
+// ================= 道路の線形（曲率を積分して無限生成） =================
+const P = { x:[0], y:[0], z:[0], h:[0] };
+function curvature(s){ return 0.0009*Math.sin(s/1150+PH[0]) + 0.0006*Math.sin(s/470+PH[1]) + 0.00025*Math.sin(s/230+PH[2]); }
+function elev(s){ return 7*Math.sin(s/1700+PH[3]) + 3*Math.sin(s/640+PH[4]); }
+function ensurePath(sMax){
+  while ((P.h.length-1)*STEP < sMax){
+    const i = P.h.length-1, s = i*STEP;
+    const h = P.h[i] + curvature(s+STEP/2)*STEP, hm = (P.h[i]+h)/2;
+    P.x.push(P.x[i] + Math.sin(hm)*STEP);
+    P.z.push(P.z[i] - Math.cos(hm)*STEP);
+    P.y.push(elev(s+STEP));
+    P.h.push(h);
+  }
+}
+// s: 距離, d: 横位置（+が左）, hh: 路面からの高さ → [x,y,z,heading]
+function at(s, d=0, hh=0){
+  if (s < 0) s = 0;
+  ensurePath(s+4);
+  const f = s/STEP, i = Math.floor(f), t = f-i;
+  const x = P.x[i]+(P.x[i+1]-P.x[i])*t, y = P.y[i]+(P.y[i+1]-P.y[i])*t;
+  const z = P.z[i]+(P.z[i+1]-P.z[i])*t, h = P.h[i]+(P.h[i+1]-P.h[i])*t;
+  return [x - Math.cos(h)*d, y + hh, z - Math.sin(h)*d, h];
+}
+
+// ================= 沿道の景色ゾーン（数km ごとに切り替わる） =================
+// forest 山林 / rural 田園 / logistics 運輸倉庫 / coast 海岸線 / city ビル群 / lovehotel ラブホテル街
+const rndZ = mulberry(((Date.now() >> 3) % 1e9) | 0);
+const zones = []; let zoneEnd = 0;
+const ZONE_NEXT = { forest:['rural','coast','logistics','rural'], rural:['forest','lovehotel','logistics','city','coast'],
+  logistics:['rural','city','forest'], coast:['forest','rural'], city:['logistics','rural'], lovehotel:['rural','forest'] };
+function ensureZones(s){
+  while (zoneEnd < s){
+    const prev = zones[zones.length-1];
+    const type = !prev ? (rndZ() < 0.5 ? 'forest' : 'rural') : ZONE_NEXT[prev.type][Math.floor(rndZ()*ZONE_NEXT[prev.type].length)];
+    const len = Math.round((type === 'lovehotel' ? 900 + rndZ()*700 : 3000 + rndZ()*4000)/2)*2;
+    zones.push({ s0: zoneEnd, s1: zoneEnd+len, type, seed: rndZ()*1000 });
+    zoneEnd += len;
+  }
+}
+function zoneAt(s){
+  ensureZones(s+50);
+  let lo = 0, hi = zones.length-1;
+  while (lo < hi){ const m = (lo+hi+1)>>1; if (zones[m].s0 <= s) lo = m; else hi = m-1; }
+  return zones[lo];
+}
+// ゾーンごとの トンネル率 / 照明区間率 / 遮音壁率
+const ZONE_ROAD = { forest:[.45,.3,.15], rural:[.08,.35,.12], logistics:[.03,.75,.2], coast:[.15,.3,0], city:[.05,.85,.25], lovehotel:[0,.6,0] };
+
+// ================= 区間（照明区間 / 暗い区間 / トンネル） =================
+const sections = []; let secEnd = 0;
+function ensureSections(s){
+  while (secEnd < s){
+    const prev = sections[sections.length-1];
+    const [tp, lp, bp] = ZONE_ROAD[zoneAt(secEnd).type];
+    let type;
+    if (!prev) type = 'lit';
+    else if (prev.type !== 'tunnel' && rnd() < tp) type = 'tunnel';
+    else type = rnd() < lp ? 'lit' : 'dark';
+    let len = !prev ? 900 : type==='tunnel' ? 400+rnd()*1500 : type==='lit' ? 700+rnd()*1500 : 1000+rnd()*2500;
+    len = Math.round(len/2)*2;
+    sections.push({ s0: secEnd, s1: secEnd+len, type, barrier: type!=='tunnel' && rnd() < bp });
+    secEnd += len;
+  }
+}
+function sectionAt(s){
+  ensureSections(s+50);
+  let lo = 0, hi = sections.length-1;
+  while (lo < hi){ const m = (lo+hi+1)>>1; if (sections[m].s0 <= s) lo = m; else hi = m-1; }
+  return sections[lo];
+}
+
+// ================= 照明（頂点ごとの明るさを事前計算） =================
+const LAMP_D = [-2.4, -9.1];   // 中央分離帯の照明柱から左右に張り出した灯具
+function street(s, d){
+  let v = 0;
+  const k0 = Math.floor((s-45)/40), k1 = Math.ceil((s+45)/40);
+  for (let k = k0; k <= k1; k++){
+    const sl = k*40; if (sl < 0 || sectionAt(sl).type !== 'lit') continue;
+    const ds = s-sl;
+    for (const dl of LAMP_D){ const dd = d-dl; v += Math.exp(-(ds*ds+dd*dd)/220); }
+  }
+  return Math.min(v, 1.4)*0.85;
+}
+function lampAt(s, d, h, sec){
+  if (sec && sec.type === 'tunnel'){
+    const e = Math.max(0, Math.min(s-sec.s0, sec.s1-s));
+    const boost = 1 + 0.8*Math.exp(-e/60);
+    const v = h < 0.05 ? 0.5 : (h <= 3.01 ? 0.7 : (h > 7 ? 0.3 : 0.5));
+    return -v*boost;   // トンネル内は負で格納（シェーダーで屋外光を切る目印）
+  }
+  return street(s, d);
+}
+
+// ================= 描画基盤 =================
+THREE.ColorManagement && (THREE.ColorManagement.enabled = false);
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('gl'), antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, CFG.pixelRatioMax));
+renderer.setSize(innerWidth, innerHeight);
+const scene = new THREE.Scene();
+scene.background = FOG.clone();
+scene.fog = new THREE.FogExp2(FOG.getHex(), 0.0036);
+const camera = new THREE.PerspectiveCamera(55, innerWidth/innerHeight, 0.1, 2500);
+
+// ---- 時間帯・天候で変わる共有ユニフォーム（applyEnv で毎フレーム更新） ----
+const upViewU = { value: new THREE.Vector3(0,1,0) };
+const ENVU = {
+  lampColor: { value: new THREE.Color(1.0, 0.62, 0.32) }, hlColor: { value: new THREE.Color(1.0, 0.96, 0.88) },
+  ambient: { value: new THREE.Color(0.03, 0.035, 0.05) }, fogColor: { value: FOG }, fogDensity: { value: 0.0036 },
+  sunDir: { value: new THREE.Vector3(0,1,0) }, sunColor: { value: new THREE.Color(0,0,0) },
+  skyColor: { value: new THREE.Color(0.03,0.04,0.07) }, upView: upViewU,
+  streetScale: { value: 1 }, tunnelScale: { value: 1 }, wet: { value: 0 }, snow: { value: 0 },
+};
+const HEADLIGHT_GLSL = `
+      float d = -vView.z, hl = 0.0;
+      if (d > 0.3){
+        float lat = vView.x/d, upv = vView.y/d;
+        hl = exp(-pow((lat+0.03)*2.6,2.0)) * exp(-pow(max(upv+0.04,0.0)*9.0,2.0)) * smoothstep(1.0,6.0,d) * (22.0/(d+12.0));
+      }`;
+const FOG_GLSL = `
+      float fogF = 1.0 - exp(-pow(fogDensity*length(vView),2.0));
+      gl_FragColor = vec4(mix(c, fogColor, fogF), 1.0);`;
+const litMat = new THREE.ShaderMaterial({
+  side: THREE.DoubleSide,
+  uniforms: ENVU,
+  vertexShader: `
+    attribute vec3 acol; attribute float lamp;
+    varying vec3 vCol; varying float vLamp; varying vec3 vView; varying vec3 vN;
+    void main(){ vec4 mv = modelViewMatrix*vec4(position,1.0); vView = mv.xyz; vCol = acol; vLamp = lamp;
+      vN = normalize(normalMatrix*normal); gl_Position = projectionMatrix*mv; }`,
+  fragmentShader: `
+    uniform vec3 lampColor, ambient, hlColor, fogColor, sunDir, sunColor, skyColor, upView;
+    uniform float fogDensity, streetScale, tunnelScale, wet, snow;
+    varying vec3 vCol; varying float vLamp; varying vec3 vView; varying vec3 vN;
+    void main(){
+      vec3 v = normalize(-vView), n = normalize(vN);
+      if (dot(n, v) < 0.0) n = -n;
+      float up = max(dot(n, upView), 0.0), isFlat = step(0.9, up);
+      float isWater = step(9.5, vLamp);                            // 海・水田（lamp=10 で目印）
+      float lampRaw = vLamp - 10.0*isWater;
+      float inside = step(lampRaw, -0.001);                        // トンネル内
+      vec3 alb = vCol;
+      if (snow > 0.0 && alb.g > alb.r*1.1 && alb.g >= alb.b)       // 草地・山に積雪
+        alb = mix(alb, vec3(0.78,0.8,0.84), snow*max(smoothstep(0.3,0.9,up), 0.55));
+      alb *= 1.0 - 0.45*wet*isFlat;                                // 濡れた路面は暗く
+      float lampv = inside > 0.5 ? -lampRaw*tunnelScale : lampRaw*streetScale;
+      ${HEADLIGHT_GLSL}
+      vec3 sky = mix(ambient, vec3(0.03,0.035,0.05), inside) * (0.6 + 0.4*up);
+      vec3 sun = sunColor*max(dot(n, sunDir), 0.0)*(1.0-inside);
+      vec3 c = alb*(sky + sun + lampColor*lampv + hlColor*hl*0.9);
+      if (wet > 0.0){                                              // 濡れた路面の映り込み
+        float fr = pow(1.0 - max(dot(n, v), 0.0), 5.0)*isFlat*wet;
+        c += fr*(skyColor*(1.0-inside)*0.6 + lampColor*lampv*0.45 + hlColor*hl*0.2);
+      }
+      if (isWater > 0.5){                                          // 水面：空と太陽を映す
+        vec3 r = reflect(-v, n);
+        float fw = 0.04 + 0.96*pow(1.0 - max(dot(n, v), 0.0), 5.0);
+        c = alb*(sky + sun)*0.5 + fw*skyColor*1.1 + sunColor*pow(max(dot(r, sunDir), 0.0), 150.0)*3.0
+          + sunColor*pow(max(dot(r, sunDir), 0.0), 12.0)*0.25*fw;
+      }
+      ${FOG_GLSL}
+    }`
+});
+const emiMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+const emiStreetMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });   // 街灯（昼は消灯）
+
+function glowTexture(){
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(32,32,0,32,32,32);
+  gr.addColorStop(0,'rgba(255,255,255,1)'); gr.addColorStop(0.2,'rgba(255,255,255,.55)');
+  gr.addColorStop(0.5,'rgba(255,255,255,.12)'); gr.addColorStop(1,'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0,0,64,64);
+  return new THREE.CanvasTexture(c);
+}
+const GLOW = glowTexture();
+const glowMat = size => new THREE.PointsMaterial({ size, map: GLOW, vertexColors: true, transparent: true,
+  blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true });
+const glowBMat = glowMat(7), glowSMat = glowMat(1.8), glowCarMat = glowMat(1.3), glowHeadMat = glowMat(2.6);
+
+// ---------- 空・星・遠くの山 ----------
+const skyU = { top: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, below: { value: FOG },
+  sunDirW: { value: new THREE.Vector3(0,1,0) }, sunC: { value: new THREE.Color(0,0,0) } };
+const SKY = {};
+(function sky(){
+  const m = new THREE.Mesh(new THREE.SphereGeometry(1800, 32, 16), new THREE.ShaderMaterial({
+    uniforms: skyU, side: THREE.BackSide, depthWrite: false,
+    vertexShader: `varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+    fragmentShader: `
+      uniform vec3 top, hor, below, sunC, sunDirW; varying vec3 vDir;
+      void main(){
+        vec3 d = normalize(vDir);
+        vec3 c = d.y > 0.0 ? mix(hor, top, pow(min(1.0, d.y*2.5), 0.7)) : mix(hor, below, min(1.0, -d.y*10.0));
+        float s = max(dot(d, sunDirW), 0.0);
+        c += sunC*(pow(s, 900.0)*6.0 + pow(s, 8.0)*0.35);
+        gl_FragColor = vec4(c, 1.0);
+      }`
+  }));
+  m.renderOrder = -3; scene.add(m);
+
+  const sp = [], sc = [];
+  for (let i = 0; i < 700; i++){
+    const u = Math.random()*Math.PI*2, v = 0.04 + Math.pow(Math.random(), 0.7)*1.4;
+    sp.push(1500*Math.cos(v)*Math.cos(u), 1500*Math.sin(v), 1500*Math.cos(v)*Math.sin(u));
+    const b = 0.12 + Math.random()*0.35; sc.push(b*0.9, b*0.93, b);
+  }
+  const sg = new THREE.BufferGeometry();
+  sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
+  sg.setAttribute('color', new THREE.Float32BufferAttribute(sc, 3));
+  SKY.stars = new THREE.PointsMaterial({ size: 1.5, sizeAttenuation: false, vertexColors: true, fog: false, depthWrite: false, transparent: true });
+  const stars = new THREE.Points(sg, SKY.stars);
+  stars.renderOrder = -2; scene.add(stars);
+
+  // 遠くの山（白いシルエットを時間帯の色で染める）と町あかり
+  const c = document.createElement('canvas'); c.width = 2048; c.height = 512;
+  const x = c.getContext('2d');
+  const hm = u => 30 + 38*Math.sin(u*3+1) + 22*Math.sin(u*7+2) + 12*Math.sin(u*17) + 6*Math.sin(u*41+3) + 40*Math.max(0,Math.sin(u*2+4));
+  x.fillStyle = '#fff'; x.beginPath(); x.moveTo(0, 512);
+  for (let px = 0; px <= 2048; px += 4){ const h = Math.max(4, hm(px/2048*Math.PI*2)); x.lineTo(px, 512 - (h+100)/300*512); }
+  x.lineTo(2048, 512); x.closePath(); x.fill();
+  const c2t = document.createElement('canvas'); c2t.width = 2048; c2t.height = 512;
+  const x2 = c2t.getContext('2d');
+  for (let i = 0; i < 90; i++){
+    const px = Math.random()*2048, py = 512 - (100 + Math.random()*10)/300*512;
+    x2.fillStyle = `rgba(255,${150+Math.random()*60|0},80,${0.15+Math.random()*0.3})`;
+    x2.fillRect(px, py, 2, 2);
+  }
+  const mg = new THREE.CylinderGeometry(1200, 1200, 300, 96, 1, true);
+  SKY.mtn = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, side: THREE.BackSide, fog: false, depthWrite: false });
+  const mt = new THREE.Mesh(mg, SKY.mtn);
+  mt.position.y = 50; mt.renderOrder = -1; scene.add(mt);
+  SKY.town = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c2t), transparent: true, side: THREE.BackSide, fog: false,
+    depthWrite: false, blending: THREE.AdditiveBlending });
+  const tw = new THREE.Mesh(new THREE.CylinderGeometry(1195, 1195, 300, 96, 1, true), SKY.town);
+  tw.position.y = 50; tw.renderOrder = -1; scene.add(tw);
+})();
+
+// ================= ジオメトリ組み立てヘルパー =================
+let CO = [0,0,0];   // 現在組み立て中のチャンク原点（ワールド座標）
+const L = (s,d,h) => { const w = at(s,d,h); return [w[0]-CO[0], w[1]-CO[1], w[2]-CO[2]]; };
+const mk = lit => ({ p: [], c: [], l: lit ? [] : null });
+function pv(b,v,c,l){ b.p.push(v[0],v[1],v[2]); b.c.push(c[0],c[1],c[2]); if (b.l) b.l.push(l); }
+function quadC(b,v,c,l){ for (const k of [0,1,2,0,2,3]) pv(b, v[k], c[k], l[k]); }
+function quad(b,v0,v1,v2,v3,col,l0,l1,l2,l3){ quadC(b,[v0,v1,v2,v3],[col,col,col,col],[l0,l1,l2,l3]); }
+// 断面上の線分 (d0,h0)-(d1,h1) を sa→sb に押し出す
+function seg(b,sa,sb,d0,h0,d1,h1,col,sec,lo){
+  const la = (s,d,h) => lo !== undefined ? lo : (b.l ? lampAt(s,d,h,sec) : 0);
+  quad(b, L(sa,d0,h0), L(sa,d1,h1), L(sb,d1,h1), L(sb,d0,h0), col,
+    la(sa,d0,h0), la(sa,d1,h1), la(sb,d1,h1), la(sb,d0,h0));
+}
+const line = (b,sa,sb,d,w,col,sec) => seg(b,sa,sb,d-w/2,0.015,d+w/2,0.015,col,sec);
+function box(b,s,d,h,ls,wd,hh,col,sec){
+  const sa=s-ls/2, sb=s+ls/2, da=d-wd/2, db=d+wd/2, ha=h, hb=h+hh;
+  const lv = b.l ? lampAt(s,d,h+hh/2,sec) : 0;
+  const v=[L(sa,da,ha),L(sa,da,hb),L(sa,db,ha),L(sa,db,hb),L(sb,da,ha),L(sb,da,hb),L(sb,db,ha),L(sb,db,hb)];
+  const q=(a,b2,c,d2)=>quad(b,v[a],v[b2],v[c],v[d2],col,lv,lv,lv,lv);
+  q(0,2,3,1); q(4,6,7,5); q(0,4,5,1); q(2,6,7,3); q(1,3,7,5);
+}
+const pt = (g,s,d,h,col) => { const v = L(s,d,h); g.p.push(v[0],v[1],v[2]); g.c.push(col[0],col[1],col[2]); };
+
+function geoLit(b){ const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(b.p,3));
+  g.setAttribute('acol', new THREE.Float32BufferAttribute(b.c,3));
+  g.setAttribute('lamp', new THREE.Float32BufferAttribute(b.l,1)); g.computeVertexNormals(); return g; }
+function geoCol(b){ const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(b.p,3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(b.c,3)); return g; }
+
+const COL = {
+  asphalt:[0.17,0.17,0.18], asphalt2:[0.15,0.15,0.16], white:[0.85,0.85,0.82], yellow:[0.95,0.62,0.12],
+  grass:[0.09,0.12,0.06], rail:[0.72,0.72,0.7], post:[0.4,0.4,0.4], wall:[0.42,0.44,0.43],
+  refW:[3,3,2.8], refO:[3.2,1.7,0.35], fin:[0.1,0.13,0.1], pole:[0.35,0.36,0.37],
+  lampE:[1,0.75,0.45], tunE:[1,0.62,0.28], glowB:[0.55,0.3,0.1], glowS:[0.45,0.22,0.07],
+  panel:[0.6,0.6,0.56], arch:[0.32,0.32,0.31], facade:[0.35,0.35,0.33], hill:[0.08,0.12,0.06],
+  green:[0.1,0.35,0.2], gantry:[0.4,0.41,0.42],
+};
+
+// トンネル断面
+const TC = [0.25, 3], TR = 5.25;
+const TP = [[5.5,0],[5.5,3]], TA = [-0.15, 0];
+for (let i = 1; i < 12; i++){ const a = Math.PI*i/12; TP.push([TC[0]+TR*Math.cos(a), 3+TR*Math.sin(a)]); TA.push(a); }
+TP.push([-5,3],[-5,0]); TA.push(Math.PI, Math.PI+0.15);
+const TM = TP.map((p,k) => (k===0||k===TP.length-1) ? [p[0]+(p[0]>0?2.5:-2.5),0] : [TC[0]+(TR+2.5)*Math.cos(TA[k]), 3+(TR+2.5)*Math.sin(TA[k])]);
+const TE = TA.map(a => [TC[0]+45*Math.cos(a), 3+22*Math.sin(a)]);
+
+// ================= 案内標識 =================
+const SIGN_TEXT = [
+  ['浜 松', '38 km', '名古屋', '112 km'], ['静 岡', '24 km', '浜 松', '93 km'],
+  ['豊 田', '17 km', '名古屋', '41 km'], ['御殿場', '31 km', '東 京', '98 km'],
+  ['安全運転', '', 'この先', 'トンネル'], ['京 都', '56 km', '大 阪', '93 km'],
+];
+const signMats = SIGN_TEXT.map(t => {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 384;
+  const x = c.getContext('2d');
+  x.fillStyle = '#0b5a39'; x.fillRect(0,0,1024,384);
+  x.strokeStyle = '#e8e8e8'; x.lineWidth = 10; x.strokeRect(22,22,980,340);
+  x.fillStyle = '#f0f0f0'; x.font = 'bold 96px "Yu Gothic","Hiragino Sans",sans-serif'; x.textBaseline = 'middle';
+  x.textAlign = 'left'; x.fillText(t[0], 90, 130); x.fillText(t[2], 90, 270);
+  x.textAlign = 'right'; x.fillText(t[1], 940, 130); x.fillText(t[3], 940, 270);
+  return new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: new THREE.Color(0.42,0.42,0.42), side: THREE.DoubleSide });
+});
+const signGeo = new THREE.PlaneGeometry(8.5, 3.2);
+
+// ================= 沿道の景色 =================
+// 建物用シェーダー：窓の格子を面のUV（メートル）から生成。夜は窓が灯り、昼は空を映す
+// btype: 0 ビル / 1 倉庫 / 2 民家 / 3 ホテル / 4 無地（屋根など）
+const bldMat = new THREE.ShaderMaterial({
+  side: THREE.DoubleSide,
+  uniforms: Object.assign({}, ENVU, { night: { value: 1 } }),
+  vertexShader: `
+    attribute vec3 acol; attribute vec2 fuv; attribute float btype; attribute float seed;
+    varying vec3 vCol; varying vec2 vUv; varying float vType; varying float vSeed; varying vec3 vView; varying vec3 vN;
+    void main(){ vec4 mv = modelViewMatrix*vec4(position,1.0); vView = mv.xyz; vN = normalize(normalMatrix*normal);
+      vCol = acol; vUv = fuv; vType = btype; vSeed = seed; gl_Position = projectionMatrix*mv; }`,
+  fragmentShader: `
+    uniform vec3 ambient, fogColor, sunDir, sunColor, skyColor, upView; uniform float fogDensity, night, snow;
+    varying vec3 vCol; varying vec2 vUv; varying float vType; varying float vSeed; varying vec3 vView; varying vec3 vN;
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7)))*43758.5453); }
+    void main(){
+      vec3 v = normalize(-vView), n = normalize(vN);
+      if (dot(n, v) < 0.0) n = -n;
+      float up = max(dot(n, upView), 0.0), roof = step(0.9, up);
+      vec3 alb = vCol, emit = vec3(0.0); float glassK = 0.0;
+      int t = int(vType + 0.5);
+      if (roof < 0.5){
+        if (t == 0){
+          vec2 g = vUv/vec2(3.2, 3.5), c = floor(g), f = fract(g);
+          float win = step(0.15,f.x)*step(f.x,0.85)*step(0.22,f.y)*step(f.y,0.82);
+          float h = hash(c + vSeed);
+          glassK = win; alb = mix(alb, vec3(0.06,0.08,0.11), win);
+          vec3 wc = h < 0.3 ? vec3(1.0,0.82,0.55) : vec3(0.8,0.88,1.0);
+          emit = wc*win*step(hash(c*1.37 + vSeed + 7.0), 0.5)*(0.35 + 0.45*h);
+        } else if (t == 1){
+          float shutter = step(vUv.y, 5.0)*step(0.3, vUv.y)*step(fract(vUv.x/6.0), 0.72);
+          alb *= 0.88 + 0.12*step(0.5, fract(vUv.x*1.2));
+          alb = mix(alb, vec3(0.5,0.52,0.5)*(0.9 + 0.1*step(0.5, fract(vUv.y*3.0))), shutter);
+          float gx = vUv.x/7.0;
+          float win = step(9.0, vUv.y)*step(vUv.y, 10.2)*step(0.3, fract(gx))*step(fract(gx), 0.7);
+          glassK = win; alb = mix(alb, vec3(0.06,0.08,0.1), win);
+          emit = vec3(0.85,0.92,1.0)*win*step(hash(vec2(floor(gx), vSeed)), 0.6)*0.5 + vCol*0.22;
+        } else if (t == 2){
+          vec2 g = vUv/vec2(3.0, 2.9), c = floor(g), f = fract(g);
+          float win = step(0.25,f.x)*step(f.x,0.75)*step(0.3,f.y)*step(f.y,0.75)*step(hash(c + vSeed + 2.0), 0.45);
+          glassK = win; alb = mix(alb, vec3(0.08,0.08,0.09), win);
+          emit = vec3(1.0,0.75,0.45)*win*step(hash(c*2.1 + vSeed), 0.6)*0.55;
+        } else if (t == 3){
+          vec2 g = vUv/vec2(2.6, 3.0), c = floor(g), f = fract(g);
+          float win = step(0.3,f.x)*step(f.x,0.7)*step(0.35,f.y)*step(f.y,0.7);
+          float h = hash(c + vSeed);
+          glassK = win; alb = mix(alb, vec3(0.1,0.08,0.1), win);
+          emit = mix(vec3(1.0,0.5,0.8), vec3(0.6,0.5,1.0), step(0.5, h))*win*step(hash(c*1.9 + vSeed), 0.35)*0.5
+               + vCol*vec3(0.5,0.3,0.6)*0.45;
+        }
+      }
+      if (snow > 0.0) alb = mix(alb, vec3(0.8,0.82,0.86), snow*smoothstep(0.5,0.8,up));
+      vec3 r = reflect(-v, n);
+      float fr = 0.1 + 0.9*pow(1.0 - max(dot(n, v), 0.0), 3.0);
+      vec3 c = alb*(ambient*(0.6 + 0.4*up) + sunColor*max(dot(n, sunDir), 0.0)) + emit*night
+             + glassK*(skyColor*fr*0.6 + sunColor*pow(max(dot(r, sunDir), 0.0), 80.0)*1.5);
+      ${FOG_GLSL}
+    }`
+});
+// ラブホテルのネオン（色がゆっくり移ろう）
+const neonU = { time: { value: 0 }, glowK: { value: 1 }, fogColor: ENVU.fogColor, fogDensity: ENVU.fogDensity };
+const neonMat = new THREE.ShaderMaterial({
+  uniforms: neonU, side: THREE.DoubleSide,
+  vertexShader: `attribute vec3 acol; varying vec3 vC; varying vec3 vView;
+    void main(){ vec4 mv = modelViewMatrix*vec4(position,1.0); vView = mv.xyz; vC = acol; gl_Position = projectionMatrix*mv; }`,
+  fragmentShader: `uniform float time, glowK, fogDensity; uniform vec3 fogColor; varying vec3 vC; varying vec3 vView;
+    void main(){
+      vec3 h = clamp(abs(mod(fract(vC.r + time*0.02)*6.0 + vec3(0.0,4.0,2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
+      vec3 c = mix(vec3(1.0), h, 0.75)*vC.g*(0.45 + 0.55*glowK);
+      ${FOG_GLSL}
+    }`
+});
+const glowYardMat = glowMat(5), glowAviMat = glowMat(4), glowNeonMat = glowMat(3.5);
+const glowFarMat = glowMat(7); glowFarMat.fog = false;
+
+// 看板（すべて架空の名前）
+function signTexMat(w, h, draw, bright){
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  return new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: new THREE.Color(bright, bright, bright), side: THREE.DoubleSide });
+}
+const WAREHOUSE_SIGNS = ['東和運輸', '中部ロジスティクス', '丸星物流', '北陽トランスポート', '三浦倉庫'].map((name, i) =>
+  signTexMat(1024, 256, (x, w, h) => {
+    x.fillStyle = '#f2f2ee'; x.fillRect(0,0,w,h);
+    x.fillStyle = ['#1d4f9c','#1f7a4a','#b3261e','#23408e','#444'][i];
+    x.font = 'bold 120px "Yu Gothic","Hiragino Sans",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText(name, w/2, h*0.42); x.font = 'bold 54px "Yu Gothic",sans-serif'; x.fillText('物流センター', w/2, h*0.82);
+  }, 0.75));
+const HOTEL_SIGNS = [['HOTEL','CHATEAU','#ff6fb5'], ['HOTEL','AQUA','#5fe1ff'], ['HOTEL','LUNA','#c89bff'],
+                     ['ホテル','夢の城','#ffb35f'], ['HOTEL','Sweet Rose','#ff7f9e']].map(([a, b, col]) =>
+  signTexMat(512, 512, (x, w, h) => {
+    x.fillStyle = '#1a0d22'; x.fillRect(0,0,w,h);
+    x.strokeStyle = col; x.lineWidth = 12; x.strokeRect(14,14,w-28,h-28);
+    x.fillStyle = col; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.font = 'bold 64px sans-serif'; x.fillText(a, w/2, 110);
+    x.font = `bold ${b.length > 6 ? 76 : 104}px "Yu Gothic",serif`; x.fillText(b, w/2, 225);
+    x.fillStyle = '#fff'; x.font = 'bold 40px "Yu Gothic",sans-serif';
+    x.fillText('休憩 3,980円〜', w/2, 350); x.fillText('宿泊 6,980円〜', w/2, 410);
+  }, 0.95));
+const VACANCY = signTexMat(256, 128, (x, w, h) => {
+  x.fillStyle = '#062'; x.fillRect(0,0,w,h); x.fillStyle = '#7fffb0';
+  x.font = 'bold 84px "Yu Gothic",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('空 室', w/2, h/2+4);
+}, 0.95);
+
+// ---- 建物ジオメトリのヘルパー（チャンク原点基準） ----
+const mkB = () => ({ p: [], c: [], uv: [], t: [], sd: [] });
+function bframe(s, d, h0, yaw=0){
+  const w = at(s, d, h0), hd = w[3] + yaw;
+  const fx = Math.sin(hd), fz = -Math.cos(hd), lx = -Math.cos(hd), lz = -Math.sin(hd);
+  const ox = w[0]-CO[0], oy = w[1]-CO[1], oz = w[2]-CO[2];
+  const F = (a, c, y) => [ox + fx*a + lx*c, oy + y, oz + fz*a + lz*c];
+  F.hd = hd; return F;
+}
+function bv(b, v, col, uv, t, sd){ b.p.push(v[0],v[1],v[2]); b.c.push(col[0],col[1],col[2]); b.uv.push(uv[0],uv[1]); b.t.push(t); b.sd.push(sd); }
+function bquad(b, v, uv, col, t, sd){ for (const k of [0,1,2,0,2,3]) bv(b, v[k], col, uv[k], t, sd); }
+function btri(b, v, uv, col, t, sd){ for (const k of [0,1,2]) bv(b, v[k], col, uv[k], t, sd); }
+function fbox(b, F, a, c, y0, len, dep, hgt, col, t, sd){
+  const a0 = a-len/2, a1 = a+len/2, c0 = c-dep/2, c1 = c+dep/2, y1 = y0+hgt;
+  const Q = (p, q, r, s, w) => bquad(b, [p,q,r,s], [[0,0],[w,0],[w,hgt],[0,hgt]], col, t, sd);
+  Q(F(a0,c0,y0), F(a1,c0,y0), F(a1,c0,y1), F(a0,c0,y1), len);
+  Q(F(a1,c1,y0), F(a0,c1,y0), F(a0,c1,y1), F(a1,c1,y1), len);
+  Q(F(a0,c1,y0), F(a0,c0,y0), F(a0,c0,y1), F(a0,c1,y1), dep);
+  Q(F(a1,c0,y0), F(a1,c1,y0), F(a1,c1,y1), F(a1,c0,y1), dep);
+  bquad(b, [F(a0,c0,y1), F(a1,c0,y1), F(a1,c1,y1), F(a0,c1,y1)], [[0,0],[len,0],[len,dep],[0,dep]], col, t, sd);
+}
+function fgable(b, F, len, dep, y, rh, roofCol, wallCol){
+  const o = 0.5, a0 = -len/2-o, a1 = len/2+o, c0 = -dep/2-o, c1 = dep/2+o, U = [[0,0],[1,0],[1,1],[0,1]];
+  bquad(b, [F(a0,c0,y), F(a1,c0,y), F(a1,0,y+rh), F(a0,0,y+rh)], U, roofCol, 4, 0);
+  bquad(b, [F(a1,c1,y), F(a0,c1,y), F(a0,0,y+rh), F(a1,0,y+rh)], U, roofCol, 4, 0);
+  btri(b, [F(-len/2,-dep/2,y), F(-len/2,dep/2,y), F(-len/2,0,y+rh)], U, wallCol, 4, 0);
+  btri(b, [F(len/2,dep/2,y), F(len/2,-dep/2,y), F(len/2,0,y+rh)], U, wallCol, 4, 0);
+}
+function fpyr(b, F, a, c, y, w, rh, col){
+  const p = [F(a-w/2,c-w/2,y), F(a+w/2,c-w/2,y), F(a+w/2,c+w/2,y), F(a-w/2,c+w/2,y)], top = F(a, c, y+rh);
+  for (let k = 0; k < 4; k++) btri(b, [p[k], p[(k+1)%4], top], [[0,0],[1,0],[0.5,1]], col, 4, 0);
+}
+function geoBld(b){ const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(b.p,3));
+  g.setAttribute('acol', new THREE.Float32BufferAttribute(b.c,3));
+  g.setAttribute('fuv', new THREE.Float32BufferAttribute(b.uv,2));
+  g.setAttribute('btype', new THREE.Float32BufferAttribute(b.t,1));
+  g.setAttribute('seed', new THREE.Float32BufferAttribute(b.sd,1));
+  g.computeVertexNormals(); return g; }
+function geoNeon(b){ const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(b.p,3));
+  g.setAttribute('acol', new THREE.Float32BufferAttribute(b.c,3)); return g; }
+function signMesh(group, mat, F, a, c, y, w, h, faceRoad, side){
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat), v = F(a, c, y);
+  m.position.set(v[0], v[1], v[2]);
+  m.rotation.y = faceRoad ? Math.atan2(side*Math.cos(F.hd), side*Math.sin(F.hd)) : -F.hd;
+  group.add(m); return m;
+}
+
+// ---- 地形の断面（d>0 が左＝自分側、d<0 が対向車線の向こう） ----
+const ZG = {
+  forest:    { L:[[6.3,0],[12,2.5],[40,14],[130,45]],   R:[[-17.75,0],[-24,2.5],[-52,14],[-140,45]] },
+  rural:     { L:[[6.3,0],[9.5,-1.4],[14,-1.5]],        R:[[-17.75,0],[-21,-1.4],[-25,-1.5]], fields: true },
+  lovehotel: { L:[[6.3,0],[9.5,-1.4],[14,-1.5]],        R:[[-17.75,0],[-21,-1.4],[-25,-1.5]], fields: true },
+  logistics: { L:[[6.3,0],[9,-0.6],[16,-0.6]],          R:[[-17.75,0],[-20.5,-0.6],[-28,-0.6]], lot: true },
+  coast:     { L:[[6.3,0],[9,-1],[14,-4],[22,-5.5]],    R:[[-17.75,0],[-24,3],[-60,20],[-160,60]], sea: true },
+  city:      { L:[[6.3,0],[6.8,-9],[20,-9]],            R:[[-17.75,0],[-18.3,-9],[-30,-9]], urban: true },
+};
+Object.assign(COL, { concrete:[0.33,0.33,0.32], rock:[0.3,0.29,0.27], sea:[0.03,0.06,0.08], urban:[0.15,0.15,0.16],
+  lot:[0.22,0.22,0.23], paddy:[0.13,0.2,0.07], paddy2:[0.1,0.16,0.06], fallow:[0.16,0.18,0.1], paddyW:[0.05,0.07,0.08] });
+const hsh = (a, b, c) => { const x = Math.sin(a*127.1 + b*311.7 + c*74.7)*43758.5453; return x - Math.floor(x); };
+function profH(P, d){
+  const a = Math.abs(d);
+  for (let i = 0; i < P.length-1; i++){
+    const d0 = Math.abs(P[i][0]), d1 = Math.abs(P[i+1][0]);
+    if (a <= d1) return P[i][1] + (P[i+1][1]-P[i][1])*Math.max(0, (a-d0)/(d1-d0));
+  }
+  return P[P.length-1][1];
+}
+const groundH = (z, d) => profH(d > 0 ? ZG[z.type].L : ZG[z.type].R, d);
+// 地面（水面は lamp=10 で目印を付け、シェーダーで空を映す）
+function zoneGround(lit, sa, sb, sec){
+  const z = zoneAt(sa+1), g = ZG[z.type];
+  for (const side of [1,-1]){
+    const P = side > 0 ? g.L : g.R;
+    for (let i = 0; i < P.length-1; i++){
+      const col = (g.urban && i === 0) ? COL.concrete : (g.sea && side > 0 && i === 2) ? COL.rock : COL.grass;
+      seg(lit,sa,sb,P[i][0],P[i][1],P[i+1][0],P[i+1][1],col,sec);
+    }
+    const [dl, hl] = P[P.length-1], far = 420*side;
+    if (g.sea && side > 0){ seg(lit,sa,sb,dl,hl,3000,hl,COL.sea,sec,10); continue; }
+    if (g.fields){                                   // 田んぼ・畑の区画（一部は水を張った田）
+      let d0 = dl; const blk = Math.floor(sa/40);
+      for (let i = 0; i < 9; i++){
+        const d1 = dl + side*(i+1)*32, hv = hsh(blk, i*side, z.seed);
+        const col = hv < 0.2 ? COL.paddyW : hv < 0.55 ? COL.paddy : hv < 0.8 ? COL.paddy2 : COL.fallow;
+        seg(lit,sa,sb,d0,hl,d1,hl,col,sec, hv < 0.2 ? 10 : undefined); d0 = d1;
+      }
+      seg(lit,sa,sb,d0,hl,far,hl+3,COL.grass,sec); continue;
+    }
+    if (g.lot){ seg(lit,sa,sb,dl,hl,dl+side*150,hl,COL.lot,sec); seg(lit,sa,sb,dl+side*150,hl,far,hl+2,COL.grass,sec); continue; }
+    seg(lit,sa,sb,dl,hl,far,hl,g.urban ? COL.urban : COL.grass,sec);
+  }
+}
+
+// ---- 景色の部品 ----
+const R = Math.random, pickR = a => a[Math.floor(R()*a.length)];
+function tree(b, s, d, h, H, Rr, col){
+  const lv = street(s, d), top = col.map(v => v*1.25), apex = L(s, d, h+H), ring = [];
+  for (let k = 0; k <= 6; k++){ const a = k/6*Math.PI*2; ring.push(L(s + Rr*Math.cos(a), d + Rr*Math.sin(a), h + H*0.18)); }
+  for (let k = 0; k < 6; k++){ pv(b, ring[k], col, lv); pv(b, ring[k+1], col, lv); pv(b, apex, top, lv); }
+  box(b, s, d, h-0.3, 0.45, 0.45, H*0.2+0.3, [0.12,0.09,0.07]);
+}
+const TREE_COLS = [[0.05,0.1,0.05],[0.06,0.12,0.05],[0.04,0.09,0.05],[0.07,0.11,0.04]];
+// トンネル区間では山の尾根の高さに木を載せる
+function hillH(z, s, d){
+  const sec = sectionAt(s);
+  if (sec.type !== 'tunnel') return groundH(z, d);
+  const e = (d - TC[0])/45;
+  if (Math.abs(e) < 0.99) return s < sec.s0 + 26 ? null : 3 + 22*Math.sqrt(1 - e*e);
+  return -0.3 + (Math.abs(d) - 45)/375*20;
+}
+function forestSide(lit, z, s0, side, n, dmin, dmax){
+  for (let i = 0; i < n; i++){
+    const s = s0 + R()*CH, d = side*(dmin + Math.pow(R(), 0.8)*(dmax-dmin)), h = hillH(z, s, d);
+    if (h === null) continue;
+    tree(lit, s, d, h, 8 + R()*8, 2 + R()*1.6, pickR(TREE_COLS));
+  }
+}
+function house(bld, s, d, h){
+  const W = 8 + R()*4, D = 7 + R()*3, H = 5.2 + R()*1.2, rh = 2 + R();
+  const wall = pickR([[0.75,0.73,0.68],[0.62,0.6,0.55],[0.55,0.52,0.48],[0.8,0.8,0.78]]);
+  const roof = pickR([[0.12,0.13,0.16],[0.16,0.15,0.15],[0.28,0.13,0.09],[0.1,0.16,0.22]]);
+  const F = bframe(s, d, h, (R() < 0.5 ? 0 : Math.PI/2) + (R()-0.5)*0.3);
+  fbox(bld, F, 0, 0, -0.5, W, D, H+0.5, wall, 2, R()*100);
+  fgable(bld, F, W, D, H, rh, roof, wall);
+}
+function ruralScene(lit, bld, z, s0){
+  for (const side of [1,-1]){
+    if (R() < 0.4){                                      // 集落
+      const sc = s0 + R()*CH, dc = side*(35 + R()*180), n = 1 + Math.floor(R()*4);
+      for (let i = 0; i < n; i++){
+        const s = sc + (R()-0.5)*40, d = dc + side*(R()-0.5)*40;
+        if (Math.abs(d) < 30) continue;
+        house(bld, s, d, groundH(z, d));
+        if (R() < 0.6) tree(lit, s + (R()-0.5)*14, d + side*(6 + R()*6), groundH(z, d), 6 + R()*4, 2 + R(), pickR(TREE_COLS));
+      }
+    }
+    if (R() < 0.3) for (let s = s0; s < s0 + CH; s += 5 + R()*3){   // 防風林
+      const d = side*(250 + R()*20); tree(lit, s, d, groundH(z, d), 9 + R()*5, 2.2, pickR(TREE_COLS));
+    }
+  }
+}
+function warehouse(bld, lit, G, group, s, side, z){
+  const near = 28 + R()*25, dep = 40 + R()*30, len = 70 + R()*70, hgt = 11 + R()*6, h = groundH(z, side*near);
+  const F = bframe(s, side*(near + dep/2), h);
+  const col = pickR([[0.75,0.74,0.68],[0.68,0.69,0.7],[0.62,0.68,0.74],[0.72,0.7,0.62]]);
+  fbox(bld, F, 0, 0, -0.5, len, dep, hgt+0.5, col, 1, R()*100);
+  // 看板（道路側の壁）
+  const Fw = bframe(s, side*(near - 0.15), h);
+  signMesh(group, pickR(WAREHOUSE_SIGNS), Fw, 0, 0, hgt*0.72, 14, 3.5, true, side);
+  // 停まっているトレーラー
+  const Fy = bframe(s, side*(near - 9), h), nT = 3 + Math.floor(R()*4);
+  for (let k = 0; k < nT; k++) if (R() < 0.8) fbox(bld, Fy, (k - nT/2)*4.5, 0, 0.9, 2.5, 12, 2.9, [0.78,0.78,0.76], 4, 0);
+  // 構内の照明
+  for (const a of [-len/3, len/3]){
+    const sp = s + a, dp = side*(near - 3);
+    box(lit, sp, dp, h, 0.3, 0.3, 14, COL.pole);
+    pt(G.yard, sp, dp, h + 14, [0.75,0.8,0.85]);
+  }
+}
+function coastScene(lit, z, s0, G){
+  for (let s = s0; s < s0 + CH; s += 2.5){                    // 消波ブロック
+    for (let k = 0; k < 2; k++){
+      const d = 17 + R()*5, h = -5.2 + R()*1.2, sz = 1.2 + R()*0.8;
+      box(lit, s + R()*2, d, h, sz, sz, sz*0.9, [0.42,0.42,0.4]);
+    }
+  }
+  if (R() < 0.5) pt(G.far, s0 + R()*CH, 250 + R()*450, -4.5, R() < 0.7 ? [0.9,0.95,1.0] : [0.6,1.0,0.7]);   // 漁火
+  forestSide(lit, z, s0, -1, 40, 21, 150);
+}
+function cityScene(bld, G, z, s0){
+  for (const side of [1,-1]){
+    for (let k = 0; k < 10; k++){
+      const s = s0 + R()*CH, w = 14 + R()*26, dep = 14 + R()*26, hgt = 10 + Math.pow(R(), 2.2)*130;
+      const near = side > 0 ? 14 : 26, d = side*(near + dep/2 + Math.pow(R(), 1.3)*320);
+      const col = pickR([[0.55,0.56,0.58],[0.42,0.44,0.47],[0.62,0.6,0.55],[0.35,0.4,0.46],[0.7,0.7,0.68]]);
+      const F = bframe(s, d, -10);
+      fbox(bld, F, 0, 0, 0, w, dep, hgt+1, col, 0, R()*100);
+      if (hgt > 55) for (const a of [-w/2, w/2]){ const v = F(a, -dep/2, hgt+1.5); G.avi.p.push(...v); G.avi.c.push(1, 0.1, 0.05); }
+    }
+  }
+}
+function hotel(bld, neon, G, group, s, side, z){
+  const W = 22 + R()*10, D = 16 + R()*6, H = 14 + R()*10, dn = 45 + R()*60, h = groundH(z, side*dn);
+  const col = pickR([[0.85,0.78,0.82],[0.9,0.88,0.8],[0.75,0.8,0.9],[0.82,0.72,0.6]]);
+  const roof = pickR([[0.2,0.3,0.6],[0.6,0.2,0.4],[0.25,0.5,0.55]]), hue = R();
+  const F = bframe(s, side*dn, h), sd = R()*100;
+  fbox(bld, F, 0, 0, -0.5, W, D, H+0.5, col, 3, sd);
+  for (const a of [-W/2, W/2]) for (const c of [-D/2, D/2]){           // お城風の塔
+    fbox(bld, F, a, c, -0.5, 4.5, 4.5, H+5.5, col.map(v => v*0.92), 3, sd);
+    fpyr(bld, F, a, c, H+5, 5.4, 4.5, roof);
+  }
+  // 屋上ふちのネオン
+  const nc = [hue, 1, 0], y = H + 0.3;
+  fbox(neon, F, 0, -D/2-0.1, y, W, 0.15, 0.25, nc, 0, 0); fbox(neon, F, 0, D/2+0.1, y, W, 0.15, 0.25, nc, 0, 0);
+  fbox(neon, F, -W/2-0.1, 0, y, 0.15, D, 0.25, nc, 0, 0); fbox(neon, F, W/2+0.1, 0, y, 0.15, D, 0.25, nc, 0, 0);
+  for (let a = -W/2; a <= W/2; a += 3){ G.neon.p.push(...F(a, -side*(D/2+0.2), y)); G.neon.c.push(0.6, 0.25, 0.5); }
+  // 道路際の看板
+  const Fs = bframe(s + W/2 + 8, side*16, groundH(z, side*16));
+  fbox(bld, Fs, 0, 0, 0, 0.35, 0.35, 11, [0.15,0.15,0.17], 4, 0);
+  signMesh(group, pickR(HOTEL_SIGNS), Fs, 0, 0, 10, 4.2, 4.2, false, side);
+  signMesh(group, VACANCY, Fs, 0, 0, 7.2, 2.2, 1.1, false, side);
+  fbox(neon, Fs, 0, 0, 12.2, 4.6, 0.1, 0.15, [hue + 0.3, 1, 0], 0, 0);
+}
+function buildScenery(s0, lit, bld, neon, G, group){
+  const z = zoneAt(s0 + 50);
+  switch (z.type){
+    case 'forest':    forestSide(lit, z, s0, 1, 70, 8, 125); forestSide(lit, z, s0, -1, 70, 20, 135); break;
+    case 'rural':     ruralScene(lit, bld, z, s0); break;
+    case 'logistics': for (const side of [1,-1]) if (R() < 0.55) warehouse(bld, lit, G, group, s0 + 50, side, z); break;
+    case 'coast':     coastScene(lit, z, s0, G); break;
+    case 'city':      cityScene(bld, G, z, s0); break;
+    case 'lovehotel':
+      ruralScene(lit, bld, z, s0);
+      if (R() < 0.7) hotel(bld, neon, G, group, s0 + 30, R() < 0.5 ? 1 : -1, z);
+      break;
+  }
+}
+
+
+// ================= チャンク生成 =================
+function openSeg(lit, emi, gB, sa, sb, sec){
+  const RD = [-4.25,-2,0,2,4.2,6.3];
+  for (let i = 0; i < RD.length-1; i++) seg(lit,sa,sb,RD[i],0,RD[i+1],0,COL.asphalt,sec);
+  line(lit,sa,sb,-3.5,0.15,COL.white,sec); line(lit,sa,sb,3.5,0.2,COL.white,sec);
+  if (sa % 20 < 8) line(lit,sa,sb,0,0.15,COL.white,sec);
+  seg(lit,sa,sb,-4.25,0.03,-7.25,0.03,COL.grass,sec);                    // 中央分離帯
+  const OD = [-17.75,-15,-12,-9,-7.25];                                    // 対向車線
+  for (let i = 0; i < OD.length-1; i++) seg(lit,sa,sb,OD[i],0,OD[i+1],0,COL.asphalt2,sec);
+  line(lit,sa,sb,-8,0.15,COL.white,sec); line(lit,sa,sb,-15,0.2,COL.white,sec);
+  if (sa % 20 < 8) line(lit,sa,sb,-11.5,0.15,COL.white,sec);
+  zoneGround(lit, sa, sb, sec);
+  for (const d of [6.15,-4.6,-6.9,-17.95]) seg(lit,sa,sb,d,0.5,d,0.85,COL.rail,sec);   // ガードレール
+  if (sa % 4 === 0) for (const d of [6.28,-4.5,-7.0,-18.08]) box(lit,sa,d,0,0.12,0.12,0.8,COL.post,sec);
+  if (sa % 10 === 0){ box(lit,sa,6.05,0.9,0.06,0.08,0.1,COL.refW,sec); box(lit,sa,-4.5,0.9,0.06,0.08,0.1,COL.refO,sec); }
+  for (const o of [0,1]){                                                  // 防眩板
+    const s = sa+o, fl = lampAt(s,-5.75,1.3,sec);
+    quad(lit, L(s,-5.45,0.95), L(s,-5.45,1.75), L(s+0.45,-6.05,1.75), L(s+0.45,-6.05,0.95), COL.fin, fl,fl,fl,fl);
+  }
+  if (sec.barrier){ seg(lit,sa,sb,7.4,0,7.4,4.5,COL.wall,sec); seg(lit,sa,sb,-19,0,-19,4.5,COL.wall,sec); }
+  if (sec.type === 'lit' && sa % 40 === 0){                                // 照明柱
+    box(lit,sa,-5.75,0,0.3,0.3,10.6,COL.pole,sec);
+    box(lit,sa,-3.95,10.3,0.15,3.6,0.15,COL.pole,sec); box(lit,sa,-7.55,10.3,0.15,3.6,0.15,COL.pole,sec);
+    for (const d of LAMP_D){ box(emi,sa,d,10.05,0.9,0.45,0.18,COL.lampE,sec); pt(gB,sa,d,9.95,COL.glowB); }
+  }
+  if (sa % 100 === 0){ box(lit,sa,6.75,0,0.12,0.12,1.0,[0.8,0.8,0.8],sec); box(lit,sa,6.75,0.95,0.05,0.4,0.3,COL.green,sec); }
+}
+
+function tunnelSeg(lit, emi, gS, sa, sb, sec){
+  const RD = [-5,-3.5,-1.5,0.5,2.5,4.2,5.5];
+  for (let i = 0; i < RD.length-1; i++) seg(lit,sa,sb,RD[i],0,RD[i+1],0,COL.asphalt,sec);
+  line(lit,sa,sb,-3.5,0.15,COL.white,sec); line(lit,sa,sb,0,0.15,COL.yellow,sec); line(lit,sa,sb,3.5,0.2,COL.white,sec);
+  for (let k = 0; k < TP.length-1; k++){
+    const col = (TP[k][1] <= 3 && TP[k+1][1] <= 3) ? COL.panel : COL.arch;
+    seg(lit,sa,sb,TP[k][0],TP[k][1],TP[k+1][0],TP[k+1][1],col,sec);
+  }
+  if (sa >= sec.s0 + 24)   // 山の尾根（坑口の手前25mは斜面で表現）
+    for (let k = 0; k < TE.length-1; k++) seg(lit,sa,sb,TE[k][0],TE[k][1],TE[k+1][0],TE[k+1][1],COL.hill,sec,0);
+  seg(lit,sa,sb,TE[0][0],TE[0][1],420,20,COL.hill,sec,0);                       // 尾根の外側の山肌
+  seg(lit,sa,sb,TE[TE.length-1][0],TE[TE.length-1][1],-420,20,COL.hill,sec,0);
+  if (sa % 4 === 0) for (const a of [0.5, Math.PI-0.5]){
+    const d = TC[0]+5.0*Math.cos(a), h = 3+5.0*Math.sin(a);
+    box(emi,sa,d,h,1.3,0.22,0.12,COL.tunE,sec); pt(gS,sa,d,h-0.05,COL.glowS);
+  }
+  if (sa % 10 === 0){ box(lit,sa,5.45,0.8,0.06,0.05,0.08,COL.refW,sec); box(lit,sa,-4.95,0.8,0.06,0.05,0.08,COL.refO,sec); }
+  if (sa % 200 === 100) box(emi,sa,5.42,1.7,0.7,0.1,0.45,[0.25,0.95,0.5],sec);
+  if (sa === sec.s0){                                                      // 坑口
+    const s = sa;
+    for (let k = 0; k < TP.length-1; k++){
+      quadC(lit,[L(s,...TP[k]),L(s,...TP[k+1]),L(s,...TM[k+1]),L(s,...TM[k])],
+        [COL.facade,COL.facade,COL.facade,COL.facade],[0.35,0.35,0.12,0.12]);
+      quadC(lit,[L(s,...TM[k]),L(s,...TM[k+1]),L(s+24,...TE[k+1]),L(s+24,...TE[k])],
+        [COL.facade,COL.facade,COL.hill,COL.hill],[0.12,0.12,0,0]);
+    }
+  }
+}
+
+function buildChunk(ci){
+  const s0 = ci*CH, s1 = s0+CH;
+  CO = at(s0,0,0);
+  const lit = mk(true), emi = mk(false), emiS = mk(false), gB = {p:[],c:[]}, gS = {p:[],c:[]};
+  for (let sa = s0; sa < s1; sa += STEP){
+    const sec = sectionAt(sa+1);
+    if (sec.type === 'tunnel') tunnelSeg(lit,emi,gS,sa,sa+STEP,sec);
+    else openSeg(lit,emiS,gB,sa,sa+STEP,sec);
+  }
+  const group = new THREE.Group();
+  const bld = mkB(), neon = mkB(), G = { yard: {p:[],c:[]}, far: {p:[],c:[]}, avi: {p:[],c:[]}, neon: {p:[],c:[]} };
+  buildScenery(s0, lit, bld, neon, G, group);
+  const secMid = sectionAt(s0+50);
+  if (secMid.type !== 'tunnel' && ci > 3 && Math.random() < 0.04){          // 門型の案内標識
+    const s = s0+50;
+    box(lit,s,6.9,0,0.35,0.35,8.2,COL.gantry,secMid); box(lit,s,-5.0,0,0.35,0.35,8.2,COL.gantry,secMid);
+    box(lit,s,0.95,7.9,0.4,12.3,0.45,COL.gantry,secMid);
+    const w = at(s,0.9,6.3);
+    const m = new THREE.Mesh(signGeo, signMats[Math.floor(Math.random()*signMats.length)]);
+    m.position.set(w[0]-CO[0], w[1]-CO[1], w[2]-CO[2]); m.rotation.y = -w[3];
+    group.add(m);
+  }
+  const own = [];
+  const add = obj => { own.push(obj.geometry); group.add(obj); };
+  if (lit.p.length) add(new THREE.Mesh(geoLit(lit), litMat));
+  if (emi.p.length) add(new THREE.Mesh(geoCol(emi), emiMat));
+  if (emiS.p.length) add(new THREE.Mesh(geoCol(emiS), emiStreetMat));
+  if (gB.p.length) add(new THREE.Points(geoCol(gB), glowBMat));
+  if (gS.p.length) add(new THREE.Points(geoCol(gS), glowSMat));
+  if (bld.p.length) add(new THREE.Mesh(geoBld(bld), bldMat));
+  if (neon.p.length) add(new THREE.Mesh(geoNeon(neon), neonMat));
+  for (const [k, mat] of [['yard', glowYardMat], ['far', glowFarMat], ['avi', glowAviMat], ['neon', glowNeonMat]])
+    if (G[k].p.length) add(new THREE.Points(geoCol(G[k]), mat));
+  group.children.forEach(o => { if (o.geometry && o.geometry.type === 'PlaneGeometry') own.push(o.geometry); });
+  scene.add(group);
+  return { group, origin: CO, own };
+}
+const chunks = new Map();
+function updateChunks(force){
+  const cur = Math.floor(sCam/CH), lo = Math.max(0,cur-1), hi = cur+CFG.aheadChunks;
+  for (const [k,c] of chunks) if (k < lo){ scene.remove(c.group); c.own.forEach(g => g.dispose()); chunks.delete(k); }
+  for (let k = lo; k <= hi; k++) if (!chunks.has(k)){ chunks.set(k, buildChunk(k)); if (!force) break; }
+}
+
+// ================= 車 =================
+// 車は法線つきの専用シェーダー：街灯・日光・トンネル照明の当たり方と、塗装・ガラスの映り込みを出す
+const CAR_VS = `
+    attribute vec3 acol; attribute float gloss;
+    varying vec3 vCol; varying float vGloss; varying vec3 vView; varying vec3 vN;
+    void main(){ vec4 mv = modelViewMatrix*vec4(position,1.0); vView = mv.xyz;
+      vN = normalize(normalMatrix*normal); vCol = acol; vGloss = gloss; gl_Position = projectionMatrix*mv; }`;
+const CAR_FS = `
+    uniform vec3 lampColor, ambient, hlColor, fogColor, upView, sunDir, sunColor, skyColor;
+    uniform float fogDensity, lampI, outside;
+    varying vec3 vCol; varying float vGloss; varying vec3 vView; varying vec3 vN;
+    void main(){
+      vec3 v = normalize(-vView), n = normalize(vN);
+      if (dot(n, v) < 0.0) n = -n;
+      ${HEADLIGHT_GLSL}
+      float up = max(dot(n, upView), 0.0);
+      float hdiff = max(dot(n, v), 0.0);
+      vec3 r = reflect(-v, n);
+      float fr = 0.12 + 0.88*pow(1.0 - hdiff, 3.0);
+      vec3 sky = mix(vec3(0.03,0.035,0.05), ambient, outside)*(0.55 + 0.45*up);
+      vec3 sun = sunColor*max(dot(n, sunDir), 0.0)*outside;
+      float spec = pow(max(dot(r, upView), 0.0), 10.0)*lampI*1.4 + pow(max(dot(r, v), 0.0), 30.0)*hl*2.0;
+      vec3 c = vCol*(sky*1.3 + sun + lampColor*lampI*(0.3 + 0.7*up) + hlColor*hl*hdiff)
+             + vGloss*(lampColor*spec*0.7
+                       + sunColor*pow(max(dot(r, sunDir), 0.0), 60.0)*2.0*outside
+                       + skyColor*fr*max(dot(r, upView)*0.7 + 0.3, 0.0)*outside*0.8);
+      ${FOG_GLSL}
+    }`;
+const makeCarMat = () => new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexShader: CAR_VS, fragmentShader: CAR_FS,
+  uniforms: Object.assign({}, ENVU, { lampI: { value: 0 }, outside: { value: 1 } }) });
+
+// 濡れた路面に映るテール／ヘッドライトの帯
+const REFL_TEX = (() => {
+  const c = document.createElement('canvas'); c.width = 32; c.height = 128;
+  const x = c.getContext('2d'), img = x.createImageData(32, 128);
+  for (let j = 0; j < 128; j++) for (let i = 0; i < 32; i++){
+    const a = Math.pow(1 - j/128, 1.6) * Math.exp(-Math.pow((i-15.5)/7, 2)) * 255, k = (j*32+i)*4;
+    img.data[k] = img.data[k+1] = img.data[k+2] = 255; img.data[k+3] = a;
+  }
+  x.putImageData(img, 0, 0);
+  return new THREE.CanvasTexture(c);
+})();
+const reflMat = new THREE.MeshBasicMaterial({ map: REFL_TEX, vertexColors: true, transparent: true, opacity: 0,
+  blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+function reflMesh(list){
+  const p = [], uv = [], c = [];
+  for (const [x, z, dir, col] of list){
+    const w = 0.4, z2 = z + dir*(dir > 0 ? 9 : 14);
+    const q = [[x-w/2,0.03,z],[x+w/2,0.03,z],[x+w/2,0.03,z2],[x-w/2,0.03,z2]], qu = [[0,1],[1,1],[1,0],[0,0]];
+    for (const k of [0,1,2,0,2,3]){ p.push(...q[k]); uv.push(...qu[k]); c.push(...col); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
+  return new THREE.Mesh(g, reflMat);
+}
+const RED_R = [0.8,0.08,0.04], WHITE_R = [0.9,0.85,0.7];
+
+const CB = () => ({ p: [], c: [], g: [] });
+function ctri(b, a, b2, c, col, gl){ for (const v of [a,b2,c]){ b.p.push(v[0],v[1],v[2]); b.c.push(col[0],col[1],col[2]); b.g.push(gl); } }
+function cquad(b, a, b2, c, d, col, gl){ ctri(b,a,b2,c,col,gl); ctri(b,a,c,d,col,gl); }
+function cbox(b, cx, cy, cz, sx, sy, sz, col, gl=0){
+  const x0=cx-sx/2,x1=cx+sx/2,y0=cy-sy/2,y1=cy+sy/2,z0=cz-sz/2,z1=cz+sz/2;
+  const v=[[x0,y0,z0],[x0,y1,z0],[x1,y0,z0],[x1,y1,z0],[x0,y0,z1],[x0,y1,z1],[x1,y0,z1],[x1,y1,z1]];
+  const q=(a,b2,c,d)=>cquad(b,v[a],v[b2],v[c],v[d],col,gl);
+  q(0,2,3,1); q(4,6,7,5); q(0,4,5,1); q(2,6,7,3); q(1,3,7,5); q(0,2,6,4);
+}
+// 断面リングをつないで車体をつくる（前が -z）
+function loft(b, rings, faceFn, capStart, capEnd){
+  for (let i = 0; i < rings.length-1; i++){
+    const A = rings[i], B = rings[i+1], n = A.pts.length;
+    for (let k = 0; k < n; k++){
+      const f = faceFn(i, k); if (!f) continue;
+      const k2 = (k+1) % n;
+      cquad(b, [A.pts[k][0],A.pts[k][1],A.z], [A.pts[k2][0],A.pts[k2][1],A.z],
+               [B.pts[k2][0],B.pts[k2][1],B.z], [B.pts[k][0],B.pts[k][1],B.z], f[0], f[1]);
+    }
+  }
+  const cap = (R, f) => { const P = R.pts;
+    for (let k = 1; k < P.length-1; k++) ctri(b, [P[0][0],P[0][1],R.z], [P[k][0],P[k][1],R.z], [P[k+1][0],P[k+1][1],R.z], f[0], f[1]); };
+  if (capStart) cap(rings[0], capStart);
+  if (capEnd) cap(rings[rings.length-1], capEnd);
+}
+const bodyRing = (z, w, y0, y1, tw, bev=0.12) => ({ z, pts: [[-w*0.93,y0],[w*0.93,y0],[w,y0+0.1],[w,y1-bev],[tw,y1],[-tw,y1],[-w,y1-bev],[-w,y0+0.1]] });
+const cabRing = (z, wb, yb, wr, yr) => ({ z, pts: [[-wb,yb],[wb,yb],[wr,yr],[-wr,yr]] });
+function wheel(b, x, z, r, arch=true){
+  const s = Math.sign(x), n = 14;
+  const disc = (rad, xo, col, gl) => { for (let i = 0; i < n; i++){
+    const a0 = i/n*Math.PI*2, a1 = (i+1)/n*Math.PI*2;
+    ctri(b, [x+xo*s, r, z], [x+xo*s, r+rad*Math.sin(a0), z+rad*Math.cos(a0)], [x+xo*s, r+rad*Math.sin(a1), z+rad*Math.cos(a1)], col, gl); } };
+  if (arch) disc(r+0.06, 0, [0.008,0.008,0.01], 0);          // ホイールハウスの影
+  disc(r, 0.006, [0.035,0.035,0.035], 0.05);                 // タイヤ
+  disc(r*0.62, 0.012, [0.3,0.31,0.32], 0.6);                 // ホイール
+  disc(r*0.18, 0.016, [0.12,0.12,0.13], 0.4);
+  cbox(b, x - s*0.12, r, z, 0.22, 2*r, 1.8*r, [0.03,0.03,0.03]);
+}
+
+const GLASS = [0.03,0.035,0.045], TRIM = [0.04,0.04,0.045];
+const PAINTS = [[[0.78,0.78,0.76],35],[[0.05,0.05,0.06],20],[[0.5,0.51,0.53],18],[[0.18,0.19,0.2],8],
+                [[0.07,0.09,0.2],7],[[0.35,0.05,0.05],6],[[0.58,0.54,0.46],6]];
+function pickW(list){ let t = Math.random()*list.reduce((a,x)=>a+x[1],0); for (const x of list){ t -= x[1]; if (t <= 0) return x[0]; } return list[0][0]; }
+
+// body: [z, 半幅, 下端, 上端, 上面半幅] / cab: [z, 下半幅, 下端, 屋根半幅, 屋根高]
+const SPECS = {
+  sedan: { W: 0.9,
+    body: [[-2.35,.78,.32,.62,.6],[-2.22,.86,.26,.74,.7],[-1.2,.9,.22,.8,.78],[1.4,.9,.22,.86,.8],[2.2,.88,.28,.9,.76],[2.35,.8,.36,.86,.66]],
+    cab: [[-0.95,.8,.8,.8,.8],[-0.05,.82,.84,.66,1.43],[0.95,.82,.86,.66,1.45],[1.8,.8,.88,.8,.88]], cabCap: false,
+    wheel: { r: .32, z: [-1.4, 1.35] }, tail: { x: .64, y: .8, w: .36, h: .1 }, head: { x: .62, y: .66 }, plateY: .52 },
+  hatch: { W: 0.87,
+    body: [[-2.05,.76,.32,.64,.6],[-1.92,.84,.26,.76,.7],[-1.0,.87,.22,.84,.76],[1.85,.87,.24,.9,.76],[2.0,.82,.32,.88,.68]],
+    cab: [[-0.8,.78,.84,.78,.84],[0.05,.8,.88,.66,1.48],[1.3,.8,.9,.66,1.47],[1.95,.78,.88,.68,1.3]], cabCap: true,
+    wheel: { r: .31, z: [-1.28, 1.28] }, tail: { x: .66, y: .92, w: .2, h: .2 }, head: { x: .6, y: .68 }, plateY: .55 },
+  minivan: { W: 0.9,
+    body: [[-2.4,.8,.32,.72,.62],[-2.28,.86,.28,.86,.72],[-1.75,.9,.25,1.0,.82],[2.3,.9,.25,1.02,.82],[2.42,.86,.34,1.0,.76]],
+    cab: [[-1.75,.84,1.0,.84,1.0],[-0.8,.86,1.02,.74,1.86],[2.25,.86,1.02,.74,1.87],[2.4,.84,1.0,.74,1.8]], cabCap: true,
+    wheel: { r: .33, z: [-1.5, 1.45] }, tail: { x: .8, y: 1.15, w: .12, h: .38 }, head: { x: .64, y: .78 }, plateY: .62 },
+  kei: { W: 0.735,
+    body: [[-1.695,.72,.32,.72,.6],[-1.6,.735,.28,.9,.66],[-1.2,.735,.25,.98,.7],[1.65,.735,.25,.98,.7],[1.695,.72,.32,.96,.66]],
+    cab: [[-1.2,.7,.98,.7,.98],[-0.5,.72,.98,.66,1.76],[1.6,.72,.98,.66,1.77],[1.69,.71,.97,.66,1.72]], cabCap: true,
+    wheel: { r: .28, z: [-1.15, 1.15] }, tail: { x: .64, y: 1.0, w: .1, h: .32 }, head: { x: .52, y: .75 }, plateY: .6, kei: true },
+};
+const pickCarKind = () => pickW([['sedan',28],['hatch',22],['minivan',30],['kei',20]]);
+
+function buildCar(S, b, e, gT, gH, rf){
+  const paint = pickW(PAINTS), W = S.W;
+  loft(b, S.body.map(r => bodyRing(...r)), () => [paint, 0.55], [paint, 0.5], [paint, 0.5]);
+  loft(b, S.cab.map(r => cabRing(...r)), (i,k) => k === 0 ? null : (k === 2 && i === 1) ? [paint, 0.55] : [GLASS, 1.0],
+       null, S.cabCap ? [GLASS, 1.0] : null);
+  for (const z of S.wheel.z) for (const s of [-1,1]) wheel(b, s*(W+0.004), z, S.wheel.r);
+  const c0 = S.cab[0];
+  for (const s of [-1,1]) cbox(b, s*(W+0.08), c0[2]+0.1, c0[0]+0.35, 0.16, 0.1, 0.2, paint, 0.5);   // ドアミラー
+  const zr = S.body[S.body.length-1][0], zf = S.body[0][0];
+  // 後ろ：テールランプ・ナンバー灯・バンパー
+  for (const s of [-1,1]){
+    cbox(e, s*S.tail.x, S.tail.y, zr+0.006, S.tail.w, S.tail.h, 0.02, [0.95,0.06,0.04]);
+    for (const dy of S.tail.h > 0.2 ? [-S.tail.h/3, S.tail.h/3] : [0]) gT.p.push(s*S.tail.x, S.tail.y+dy, zr+0.12), gT.c.push(0.7,0.05,0.03);
+  }
+  for (const s of [-1,1]){ rf.push([s*S.tail.x, zr, 1, RED_R], [s*S.head.x, zf, -1, WHITE_R]); }
+  cbox(e, 0, S.plateY, zr+0.008, 0.33, 0.165, 0.01, S.kei ? [0.4,0.34,0.05] : [0.32,0.34,0.3]);
+  cbox(b, 0, S.plateY-0.16, zr-0.01, 2*W*0.92, 0.1, 0.06, TRIM, 0.3);
+  // 前：ヘッドライト・グリル・ナンバー
+  for (const s of [-1,1]){
+    cbox(e, s*S.head.x, S.head.y, zf-0.006, 0.32, 0.09, 0.02, [1,0.95,0.85]);
+    gH.p.push(s*S.head.x, S.head.y, zf-0.25); gH.c.push(0.9,0.85,0.7);
+  }
+  cbox(b, 0, 0.48, zf-0.004, 0.75, 0.16, 0.02, TRIM, 0.3);
+  cbox(b, 0, 0.38, zf-0.012, 0.33, 0.165, 0.01, S.kei ? [0.8,0.7,0.1] : [0.8,0.8,0.75], 0.1);
+}
+
+function buildTruck(b, e, gT, gH, rf){
+  const cab = pickW([[[0.8,0.8,0.78],60],[[0.15,0.3,0.55],15],[[0.2,0.4,0.3],10],[[0.55,0.56,0.58],15]]);
+  const alu = [0.62,0.63,0.65], dark = [0.06,0.06,0.07], amber = [0.9,0.45,0.08];
+  // キャブ（キャブオーバー）
+  loft(b, [bodyRing(-4.25,1.06,.55,2.45,.96,.14), bodyRing(-4.12,1.13,.5,2.6,1.04,.14), bodyRing(-2.55,1.13,.5,2.6,1.04,.1)],
+       () => [cab, 0.45], [cab, 0.45], [cab, 0.3]);
+  cquad(b, [-1.0,1.45,-4.258],[1.0,1.45,-4.258],[0.94,2.32,-4.258],[-0.94,2.32,-4.258], GLASS, 1.0);   // フロントガラス
+  for (const s of [-1,1]) cquad(b, [s*1.136,1.45,-4.08],[s*1.136,1.45,-3.25],[s*1.136,2.33,-3.25],[s*1.136,2.33,-4.0], GLASS, 1.0);
+  cquad(b, [-0.8,0.85,-4.259],[0.8,0.85,-4.259],[0.8,1.2,-4.259],[-0.8,1.2,-4.259], dark, 0.3);         // グリル
+  cbox(b, 0, 0.6, -4.3, 2.3, 0.35, 0.16, [0.14,0.14,0.15], 0.3);                                         // バンパー
+  for (const s of [-1,1]){
+    cbox(b, s*1.38, 2.05, -4.0, 0.07, 0.5, 0.22, dark, 0.4); cbox(b, s*1.25, 2.3, -4.0, 0.26, 0.04, 0.04, dark);   // ミラー
+    cbox(e, s*0.85, 0.82, -4.39, 0.3, 0.15, 0.02, [1,0.95,0.85]);
+    gH.p.push(s*0.85, 0.82, -4.6); gH.c.push(0.9,0.85,0.7);
+  }
+  for (let i = -2; i <= 2; i++){ cbox(e, i*0.3, 2.64, -4.1, 0.1, 0.05, 0.06, amber); gH.p.push(i*0.3, 2.66, -4.15); gH.c.push(0.35,0.16,0.02); }
+  // シャシーと荷台（アルミバン）
+  cbox(b, 0, 0.75, 0.9, 1.2, 0.35, 7.0, dark);
+  cbox(b, 0, 2.25, 0.9, 2.4, 2.6, 6.7, alu, 0.45);
+  for (let z = -2.3; z <= 4.15; z += 0.55) for (const s of [-1,1]) cbox(b, s*1.205, 2.25, z, 0.02, 2.55, 0.06, [0.48,0.49,0.5], 0.5);
+  for (const s of [-1,1]) cbox(b, s*1.2, 3.56, 0.9, 0.06, 0.06, 6.7, [0.5,0.5,0.52], 0.6);
+  // 後ろ扉
+  cbox(b, 0, 2.25, 4.256, 0.03, 2.5, 0.01, [0.3,0.3,0.32]);
+  for (const x of [-0.95,-0.35,0.35,0.95]) cbox(b, x, 2.25, 4.27, 0.035, 2.3, 0.03, [0.45,0.45,0.47], 0.6);
+  cbox(b, 0, 1.0, 4.26, 2.4, 0.1, 0.03, [0.4,0.4,0.42], 0.4);
+  cbox(b, 0, 0.5, 4.15, 2.1, 0.2, 0.12, [0.1,0.1,0.11], 0.2);                          // 突入防止バンパー
+  for (const s of [-1,1]){
+    cbox(b, s*0.55, 0.5, 4.215, 0.55, 0.1, 0.01, [2.6,0.25,0.12]);                      // 大型後部反射器
+    for (const [x, col, lit] of [[1.06,[0.95,0.06,0.04],1],[0.93,[0.22,0.09,0.01],0],[0.8,[0.95,0.06,0.04],1]]){
+      cbox(e, s*x, 0.53, 4.22, 0.11, 0.11, 0.02, col);
+      if (lit){ gT.p.push(s*x, 0.53, 4.32); gT.c.push(0.7,0.05,0.03); }
+    }
+    cbox(e, s*1.1, 3.5, 4.26, 0.1, 0.06, 0.01, amber); gT.p.push(s*1.1, 3.5, 4.33); gT.c.push(0.45,0.2,0.03);
+    for (let z = -1.8; z <= 3.7; z += 1.35){ cbox(e, s*1.19, 0.62, z, 0.02, 0.06, 0.12, amber); gT.p.push(s*1.25, 0.62, z); gT.c.push(0.25,0.11,0.02); }
+  }
+  cbox(e, 0, 0.75, 4.24, 0.44, 0.22, 0.01, [0.32,0.34,0.3]);
+  for (const s of [-1,1]){ rf.push([s*0.93, 4.25, 1, RED_R], [s*0.85, -4.4, -1, WHITE_R]); }
+  for (const s of [-1,1]){ wheel(b, s*1.134, -3.4, 0.5); wheel(b, s*1.1, 2.6, 0.5, false); }
+}
+
+function makeVehicle(kind, headGlow){
+  const b = CB(), e = CB(), gT = { p:[], c:[] }, gH = { p:[], c:[] };
+  const rf = [];
+  if (kind === 'truck') buildTruck(b, e, gT, gH, rf); else buildCar(SPECS[kind], b, e, gT, gH, rf);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(b.p, 3));
+  geo.setAttribute('acol', new THREE.Float32BufferAttribute(b.c, 3));
+  geo.setAttribute('gloss', new THREE.Float32BufferAttribute(b.g, 1));
+  geo.computeVertexNormals();
+  const mat = makeCarMat();
+  const o = new THREE.Group();
+  o.add(new THREE.Mesh(geo, mat));
+  o.add(new THREE.Mesh(geoCol(e), emiMat));
+  if (gT.p.length) o.add(new THREE.Points(geoCol(gT), glowCarMat));
+  if (headGlow && gH.p.length) o.add(new THREE.Points(geoCol(gH), glowHeadMat));
+  o.add(reflMesh(rf.filter(r => headGlow || r[2] > 0)));
+  o.userData.mat = mat; o.visible = false; scene.add(o);
+  return o;
+}
+function respawn(slot, kind, headGlow){
+  if (slot.obj){
+    scene.remove(slot.obj);
+    slot.obj.traverse(x => { if (x.geometry) x.geometry.dispose(); });
+    slot.obj.userData.mat.dispose();
+  }
+  slot.obj = makeVehicle(kind, headGlow);
+}
+const lead = { obj: null, gap: 190, target: 190, timer: 200 };
+respawn(lead, 'truck', false);
+const overs = [0,1,2].map(() => ({ obj: null, s: 0, v: 0, on: false }));
+const oncs = [0,1,2,3,4,5].map(() => ({ obj: null, s: 0, v: 0, d: -13.25, on: false }));
+let overTimer = 40, oncTimer = 4;
+let OFF = [0,0,0];
+function place(o, s, d, flip){
+  const w = at(s,d,0);
+  o.position.set(w[0]-OFF[0], w[1]-OFF[1], w[2]-OFF[2]);
+  o.rotation.y = -w[3] + (flip ? Math.PI : 0);
+  const sec = sectionAt(s), u = o.userData.mat.uniforms;
+  if (sec.type === 'tunnel'){ u.lampI.value = Math.abs(lampAt(s,d,1,sec))*ENVU.tunnelScale.value; u.outside.value = 0; }
+  else { u.lampI.value = street(s,d)*ENVU.streetScale.value; u.outside.value = 1; }
+}
+function updateTraffic(dt){
+  lead.timer -= dt;
+  if (lead.timer <= 0){
+    lead.target = (lead.target > 500 || Math.random() < 0.6) ? 150 + Math.random()*110 : 1500;
+    if (lead.gap > 900) respawn(lead, Math.random() < 0.65 ? 'truck' : pickCarKind(), false);   // 見えない間に別の車へ
+    lead.timer = 180 + Math.random()*300;
+  }
+  lead.gap += Math.max(-2*dt, Math.min(2*dt, lead.target-lead.gap));
+  lead.obj.visible = lead.gap < 900;
+  if (lead.obj.visible) place(lead.obj, sCam+lead.gap, 1.75, false);
+
+  overTimer -= dt;
+  if (overTimer <= 0 && speed > 5){
+    const c = overs.find(o => !o.on);
+    if (c){ respawn(c, pickCarKind(), false); c.on = true; c.s = sCam-70; c.v = speed + 2.5 + Math.random()*2.5; c.obj.visible = true; }
+    overTimer = 45 + Math.random()*120;
+  }
+  for (const c of overs) if (c.on){
+    c.s += c.v*dt;
+    if (c.s > sCam+800 || c.s < sCam-120){ c.on = false; c.obj.visible = false; } else place(c.obj, c.s, -1.75, false);
+  }
+  oncTimer -= dt;
+  if (oncTimer <= 0){
+    const c = oncs.find(o => !o.on);
+    if (c){ respawn(c, Math.random() < 0.3 ? 'truck' : pickCarKind(), true); c.on = true; c.s = sCam+700; c.v = 23 + Math.random()*5; c.d = Math.random() < 0.75 ? -13.25 : -9.75; }
+    oncTimer = 5 + Math.random()*25;
+  }
+  for (const c of oncs) if (c.on){
+    c.s -= c.v*dt;
+    if (c.s < sCam-40){ c.on = false; c.obj.visible = false; continue; }
+    c.obj.visible = sectionAt(c.s).type !== 'tunnel';
+    place(c.obj, c.s, c.d, true);
+  }
+}
+
+// ================= 時間帯・天候 =================
+// 時間帯ごとの基本値（色は 0〜1 のリニア値）
+const TIMES = {
+  night: { top:[.008,.01,.02], hor:[.04,.045,.07], fog:[.028,.032,.048], amb:[.03,.035,.05], sun:0, sunC:[1,.9,.8],
+           sunDir:[.3,-.5,-.8], street:1, stars:1, town:1, mtn:[.012,.016,.03], cock:0, glow:1, dens:.0036 },
+  dawn:  { top:[.16,.2,.38], hor:[.78,.6,.55], fog:[.5,.5,.56], amb:[.28,.3,.38], sun:.45, sunC:[1,.72,.5],
+           sunDir:[-.75,.1,-.65], street:.6, stars:.25, town:.3, mtn:[.2,.2,.3], cock:.4, glow:.7, dens:.003 },
+  day:   { top:[.22,.42,.78], hor:[.7,.78,.88], fog:[.66,.72,.8], amb:[.55,.6,.7], sun:1, sunC:[1,.97,.9],
+           sunDir:[.35,.8,-.45], street:0, stars:0, town:0, mtn:[.42,.5,.62], cock:1, glow:.2, dens:.0022 },
+  dusk:  { top:[.1,.13,.3], hor:[.9,.45,.22], fog:[.5,.36,.32], amb:[.26,.22,.25], sun:.55, sunC:[1,.5,.25],
+           sunDir:[.8,.08,-.6], street:1, stars:.1, town:.7, mtn:[.16,.12,.18], cock:.35, glow:.85, dens:.003 },
+};
+const WEATHERS = {
+  clear:  null,
+  cloudy: { sun:.15, sky:.75, fogk:1.3, amb:.85, mtn:.2 },
+  rain:   { sun:.04, sky:.55, fogk:2.0, amb:.6,  mtn:.6, wet:1, rain:1 },
+  fog:    { sun:.2,  sky:.9,  fogk:4.2, amb:.9,  mtn:.95, fogness:1 },
+  snow:   { sun:.1,  sky:.95, fogk:2.4, amb:.95, mtn:.7, wet:.5, snowFall:1, snowCover:1 },
+};
+const mixA = (a, b, t) => a.map((v,i) => v + (b[i]-v)*t);
+const grayA = (c, k) => { const l = (c[0]*.3 + c[1]*.55 + c[2]*.15)*k; return [l, l, l*1.05]; };
+function envTarget(time, weather){
+  const e = JSON.parse(JSON.stringify(TIMES[time]));
+  Object.assign(e, { wet:0, rain:0, snowFall:0, snowCover:0, fogness:0 });
+  const W = WEATHERS[weather];
+  if (W){
+    e.sun *= W.sun; e.stars = 0; e.town *= 0.4;
+    e.top = mixA(e.top, grayA(e.hor, W.sky), .85); e.hor = mixA(e.hor, grayA(e.hor, W.sky), .8);
+    e.fog = mixA(e.fog, grayA(e.fog, 1), .8);
+    if (weather === 'fog') e.fog = e.fog.map((v, i) => Math.max(v*1.3, [0.1,0.105,0.115][i]));
+    if (weather === 'snow') e.fog = mixA(e.fog, grayA(e.fog, 1.25), .5);
+    e.hor = mixA(e.hor, e.fog, .5);
+    e.amb = e.amb.map(v => v*W.amb); e.dens *= W.fogk; e.cock *= W.amb;
+    e.mtn = mixA(e.mtn, e.hor, W.mtn);
+    for (const k of ['wet','rain','snowFall','snowCover','fogness']) if (W[k]) e[k] = W[k];
+  }
+  return e;
+}
+function lerpEnv(cur, tgt, k){
+  for (const key in tgt){
+    if (Array.isArray(tgt[key])) for (let i = 0; i < tgt[key].length; i++) cur[key][i] += (tgt[key][i]-cur[key][i])*k;
+    else cur[key] += (tgt[key]-cur[key])*k;
+  }
+}
+let autoWeather = 'clear', autoNext = 0, envTau = 3;
+const weatherNow = () => settings.weather === 'auto' ? autoWeather : settings.weather;
+let envTgt = envTarget(settings.time, weatherNow()), envKey = '';
+const E = JSON.parse(JSON.stringify(envTgt));
+const _sun = new THREE.Vector3();
+function updateEnv(dt){
+  if (settings.weather === 'auto' && performance.now() > autoNext){
+    if (autoNext){
+      const next = { clear:['cloudy'], cloudy:['clear','rain','fog'], rain:['cloudy'], fog:['cloudy','clear'] }[autoWeather] || ['clear'];
+      autoWeather = pick(next); envTau = 40;
+    }
+    autoNext = performance.now() + (10 + Math.random()*15)*60000;
+  }
+  const key = settings.time + '/' + weatherNow();
+  if (key !== envKey){ envKey = key; envTgt = envTarget(settings.time, weatherNow()); }
+  lerpEnv(E, envTgt, 1 - Math.exp(-dt/envTau));
+
+  _sun.set(...E.sunDir).normalize();
+  const sunOn = E.sun * Math.min(1, Math.max(0, (_sun.y + 0.05)*8));
+  ENVU.ambient.value.setRGB(...E.amb);
+  FOG.setRGB(...E.fog); scene.fog.color.copy(FOG);
+  scene.fog.density = ENVU.fogDensity.value = E.dens*CFG.fogScale;
+  ENVU.sunDir.value.copy(_sun).transformDirection(camera.matrixWorldInverse);
+  ENVU.sunColor.value.setRGB(E.sunC[0]*sunOn, E.sunC[1]*sunOn, E.sunC[2]*sunOn);
+  ENVU.skyColor.value.setRGB(...mixA(E.hor, E.top, .5));
+  ENVU.streetScale.value = E.street; ENVU.wet.value = E.wet; ENVU.snow.value = E.snowCover;
+  skyU.top.value.setRGB(...E.top); skyU.hor.value.setRGB(...E.hor);
+  skyU.sunDirW.value.copy(_sun); skyU.sunC.value.setRGB(E.sunC[0]*sunOn, E.sunC[1]*sunOn, E.sunC[2]*sunOn);
+  SKY.stars.opacity = E.stars; SKY.town.opacity = E.town; SKY.mtn.color.setRGB(...E.mtn);
+  emiStreetMat.color.setScalar(0.25 + 0.75*E.street);
+  glowBMat.opacity = E.street*E.glow; glowSMat.opacity = 0.4 + 0.6*E.glow;
+  glowCarMat.opacity = 0.35 + 0.65*E.glow; glowHeadMat.opacity = 0.3 + 0.7*E.glow;
+  glowBMat.size = 7*(1 + 0.8*E.fogness); glowSMat.size = 1.8*(1 + 0.5*E.fogness); glowHeadMat.size = 2.6*(1 + 0.8*E.fogness);
+  reflMat.opacity = E.wet*(0.25 + 0.75*E.glow);
+  // 沿道の景色
+  bldMat.uniforms.night.value = Math.max(0, Math.min(1, 1 - E.cock*1.1));
+  neonU.glowK.value = E.glow; neonU.time.value = T;
+  glowYardMat.opacity = 0.2 + 0.8*E.glow; glowNeonMat.opacity = 0.3 + 0.7*E.glow;
+  glowFarMat.opacity = E.glow*(1 - 0.9*E.fogness)*(1 - 0.6*E.rain);
+  glowAviMat.opacity = E.glow*(0.15 + 0.85*Math.pow(Math.max(0, Math.sin(T*2.2)), 4));   // 航空障害灯の点滅
+}
+
+// ---- 雨・雪の粒（カメラ基準の座標：l=左右, y=高さ, f=前方） ----
+const RAIN_N = 1600, SNOW_N = 2200;
+function makeDrops(n){ const a = new Float32Array(n*3);
+  for (let i = 0; i < n; i++){ a[i*3] = (Math.random()-0.5)*36; a[i*3+1] = -1.2 + Math.random()*13; a[i*3+2] = -2 + Math.random()*62; }
+  return a; }
+const rainL = makeDrops(RAIN_N), snowL = makeDrops(SNOW_N);
+const rainGeo = new THREE.BufferGeometry(); rainGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(RAIN_N*6), 3));
+const rainMat = new THREE.LineBasicMaterial({ color: 0x8a9099, transparent: true, opacity: 0.3, depthWrite: false });
+const rainObj = new THREE.LineSegments(rainGeo, rainMat); rainObj.frustumCulled = false; scene.add(rainObj);
+const snowGeo = new THREE.BufferGeometry(); snowGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(SNOW_N*3), 3));
+const snowMat = new THREE.PointsMaterial({ size: 0.14, map: GLOW, transparent: true, depthWrite: false, color: 0xffffff });
+const snowObj = new THREE.Points(snowGeo, snowMat); snowObj.frustumCulled = false; scene.add(snowObj);
+function updateParticles(dt, heading, lit){
+  const fx = Math.sin(heading), fz = -Math.cos(heading), lx = -Math.cos(heading), lz = -Math.sin(heading);
+  const drop = (L, i, fall, drift) => {
+    L[i*3+2] -= speed*dt; L[i*3+1] -= fall*dt; L[i*3] += drift*dt;
+    if (L[i*3+2] < -2){ L[i*3+2] += 62; L[i*3] = (Math.random()-0.5)*36; L[i*3+1] = -1.2 + Math.random()*13; }
+    if (L[i*3+1] < -1.3){ L[i*3+1] += 13; L[i*3+2] = -2 + Math.random()*62; }
+  };
+  const toW = (l, y, f, out, o) => { out[o] = fx*f + lx*l; out[o+1] = y; out[o+2] = fz*f + lz*l; };
+  const light = 0.18 + 0.55*E.cock + 0.25*lit;
+  const rainN = Math.floor(RAIN_N*E.rain*(1-tf));
+  rainObj.visible = rainN > 0;
+  if (rainN > 0){
+    const P = rainGeo.attributes.position.array;
+    for (let i = 0; i < rainN; i++){
+      drop(rainL, i, 10, 0);
+      const l = rainL[i*3], y = rainL[i*3+1], f = rainL[i*3+2];
+      toW(l, y, f, P, i*6); toW(l, y + 10*0.04, f + speed*0.04, P, i*6+3);
+    }
+    rainGeo.attributes.position.needsUpdate = true; rainGeo.setDrawRange(0, rainN*2);
+    rainMat.color.setRGB(light*0.9, light*0.95, light);
+  }
+  const snowN = Math.floor(SNOW_N*E.snowFall*(1-tf));
+  snowObj.visible = snowN > 0;
+  if (snowN > 0){
+    const P = snowGeo.attributes.position.array;
+    for (let i = 0; i < snowN; i++){
+      drop(snowL, i, 1.3, Math.sin(T*0.7 + i)*0.5);
+      toW(snowL[i*3], snowL[i*3+1], snowL[i*3+2], P, i*3);
+    }
+    snowGeo.attributes.position.needsUpdate = true; snowGeo.setDrawRange(0, snowN);
+    snowMat.color.setScalar(Math.min(1, light*1.4));
+  }
+}
+
+// ================= 音（すべて合成） =================
+let ac = null, A = {};
+function noiseBuffer(kind){
+  const n = ac.sampleRate*10, buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0);
+  let last = 0, b0=0,b1=0,b2=0,b3=0,b4=0,b5=0,b6=0;
+  for (let i = 0; i < n; i++){
+    const w = Math.random()*2-1;
+    if (kind === 'brown'){ last = (last + 0.02*w)/1.02; d[i] = last*3.5; }
+    else { b0=0.99886*b0+w*0.0555179; b1=0.99332*b1+w*0.0750759; b2=0.969*b2+w*0.153852; b3=0.8665*b3+w*0.3104856;
+      b4=0.55*b4+w*0.5329522; b5=-0.7616*b5-w*0.016898; d[i]=(b0+b1+b2+b3+b4+b5+b6+w*0.5362)*0.11; b6=w*0.115926; }
+  }
+  const drift = d[n-1]-d[0];                   // ループ継ぎ目を滑らかに
+  for (let i = 0; i < n; i++) d[i] -= drift*i/n;
+  return buf;
+}
+function initAudio(){
+  if (ac) return;
+  ac = new (window.AudioContext || window.webkitAudioContext)();
+  A.master = ac.createGain(); A.master.gain.value = 0; A.master.connect(ac.destination);
+  const loop = (buf, off) => { const s = ac.createBufferSource(); s.buffer = buf; s.loop = true; s.start(0, off||0); return s; };
+  const brown = noiseBuffer('brown'), pink = noiseBuffer('pink');
+  A.pink = pink;
+
+  A.roadLP = ac.createBiquadFilter(); A.roadLP.type = 'lowpass'; A.roadLP.frequency.value = 420; A.roadLP.Q.value = 0.5;
+  A.road = ac.createGain(); A.road.gain.value = 0.55;
+  loop(brown).connect(A.roadLP); A.roadLP.connect(A.road); A.road.connect(A.master);
+
+  const wbp = ac.createBiquadFilter(); wbp.type = 'bandpass'; wbp.frequency.value = 900; wbp.Q.value = 0.6;
+  A.wind = ac.createGain(); A.wind.gain.value = 0.05;
+  loop(pink).connect(wbp); wbp.connect(A.wind); A.wind.connect(A.master);
+
+  const elp = ac.createBiquadFilter(); elp.type = 'lowpass'; elp.frequency.value = 150;
+  A.eng = ac.createGain(); A.eng.gain.value = 0.035;
+  A.osc1 = ac.createOscillator(); A.osc1.type = 'sawtooth'; A.osc1.frequency.value = 42;
+  A.osc2 = ac.createOscillator(); A.osc2.type = 'sine'; A.osc2.frequency.value = 84;
+  const lfo = ac.createOscillator(), lg = ac.createGain(); lfo.frequency.value = 0.07; lg.gain.value = 1.2;
+  lfo.connect(lg); lg.connect(A.osc1.frequency);
+  A.osc1.connect(elp); A.osc2.connect(elp); elp.connect(A.eng); A.eng.connect(A.master);
+  A.osc1.start(); A.osc2.start(); lfo.start();
+
+  const pbp = ac.createBiquadFilter(); pbp.type = 'bandpass'; pbp.frequency.value = 650; pbp.Q.value = 0.8;
+  A.pass = ac.createGain(); A.pass.gain.value = 0;
+  loop(pink, 4.3).connect(pbp); pbp.connect(A.pass); A.pass.connect(A.master);
+
+  // 雨音と濡れた路面のシャー音
+  const rhp = ac.createBiquadFilter(); rhp.type = 'highpass'; rhp.frequency.value = 900;
+  A.rain = ac.createGain(); A.rain.gain.value = 0;
+  loop(pink, 2.2).connect(rhp); rhp.connect(A.rain); A.rain.connect(A.master);
+  const hbp = ac.createBiquadFilter(); hbp.type = 'bandpass'; hbp.frequency.value = 2600; hbp.Q.value = 0.6;
+  A.hiss = ac.createGain(); A.hiss.gain.value = 0;
+  loop(pink, 6.6).connect(hbp); hbp.connect(A.hiss); A.hiss.connect(A.master);
+
+  // トンネルの残響（短いフィードバックディレイ）
+  A.tSend = ac.createGain(); A.tSend.gain.value = 0;
+  const dl = ac.createDelay(1); dl.delayTime.value = 0.07;
+  const fb = ac.createGain(); fb.gain.value = 0.42;
+  const dlp = ac.createBiquadFilter(); dlp.type = 'lowpass'; dlp.frequency.value = 700;
+  A.roadLP.connect(A.tSend); A.tSend.connect(dl); dl.connect(dlp); dlp.connect(fb); fb.connect(dl); dlp.connect(A.master);
+}
+let audioT = 0, muted = false;
+function updateAudio(tf, passLevel, fade){
+  if (!ac || performance.now() - audioT < 100) return;
+  audioT = performance.now();
+  const t = ac.currentTime, sf = Math.min(1.2, speed/25);
+  const vol = muted ? 0 : (settings.vol/100)*(1-fade)*0.9;
+  A.master.gain.setTargetAtTime(vol, t, 0.8);
+  A.road.gain.setTargetAtTime(0.55*sf*(1+0.7*tf)*(1-0.3*E.snowCover), t, 0.4);
+  A.roadLP.frequency.setTargetAtTime(380 + 260*tf + 80*sf + 250*E.wet, t, 0.4);
+  A.rain.gain.setTargetAtTime(0.16*E.rain*(1-0.8*tf), t, 0.8);
+  A.hiss.gain.setTargetAtTime(0.05*E.wet*sf, t, 0.6);
+  A.tSend.gain.setTargetAtTime(0.5*tf, t, 0.5);
+  A.wind.gain.setTargetAtTime(0.05*sf*sf*(1-0.4*tf), t, 0.5);
+  A.eng.gain.setTargetAtTime(0.035*(0.3+0.7*sf), t, 0.5);
+  A.osc1.frequency.setTargetAtTime(30 + 13*sf, t, 1.0);
+  A.osc2.frequency.setTargetAtTime(60 + 26*sf, t, 1.0);
+  A.pass.gain.setTargetAtTime(passLevel, t, 0.25);
+  updateRadio(tf, fade);
+}
+function wiperThump(){
+  if (!ac || muted) return;
+  const t = ac.currentTime, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+  s.buffer = A.pink; f.type = 'lowpass'; f.frequency.value = 380;
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.08, t+0.01); g.gain.exponentialRampToValueAtTime(0.0001, t+0.14);
+  s.connect(f); f.connect(g); g.connect(A.master); s.start(t, Math.random()*5); s.stop(t+0.16);
+}
+
+// ================= ラジオ =================
+// music: 生成音楽 / hwy: 音楽＋読み上げ（ハイウェイラジオ） / net: ネット配信
+const Radio = { nodes: null, song: null, chordN: 0, nextT: 0, speakAt: 0, speaking: false, el: null, stBase: 0 };
+const PROGS = [
+  [[0,4,7,11,14],[9,12,16,19],[5,9,12,16],[7,11,14,17]],     // I  vi IV V
+  [[5,9,12,16],[4,7,11,14],[2,5,9,12],[0,4,7,11]],          // IV iii ii I
+  [[0,4,7,11,14],[5,9,12,16,19]],                            // I  IV
+  [[9,12,16,19,23],[5,9,12,16],[0,4,7,11],[7,11,14,17]],     // vi IV I  V
+  [[2,5,9,12,16],[7,11,14,17],[0,4,7,11,14],[0,4,7,11,14]],  // ii V  I  I
+];
+const mtof = m => 440*Math.pow(2, (m-69)/12);
+function initRadio(){
+  if (Radio.nodes) return;
+  const out = ac.createGain(); out.gain.value = 0; out.connect(ac.destination);
+  // 車のスピーカーっぽい帯域
+  const hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 220;
+  const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3800;
+  const pk = ac.createBiquadFilter(); pk.type = 'peaking'; pk.frequency.value = 1400; pk.gain.value = 3; pk.Q.value = 0.7;
+  hp.connect(lp); lp.connect(pk); pk.connect(out);
+  const music = ac.createGain(); music.gain.value = 0; music.connect(hp);
+  const mix = ac.createGain(); mix.connect(music);
+  const dly = ac.createDelay(2); dly.delayTime.value = 0.42;
+  const fb = ac.createGain(); fb.gain.value = 0.33;
+  const dlp = ac.createBiquadFilter(); dlp.type = 'lowpass'; dlp.frequency.value = 1800;
+  const wet = ac.createGain(); wet.gain.value = 0.35;
+  mix.connect(dly); dly.connect(dlp); dlp.connect(fb); fb.connect(dly); dlp.connect(wet); wet.connect(music);
+  const src = ac.createBufferSource(); src.buffer = A.pink; src.loop = true; src.start(0, 7.1);
+  const sbp = ac.createBiquadFilter(); sbp.type = 'bandpass'; sbp.frequency.value = 2500; sbp.Q.value = 0.7;
+  const st = ac.createGain(); st.gain.value = 0;
+  src.connect(sbp); sbp.connect(st); st.connect(hp);
+  Radio.nodes = { out, music, mix, st };
+}
+function envelope(g, t, peak, a, hold, rel){
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t+a);
+  g.gain.setValueAtTime(peak, t+a+hold); g.gain.linearRampToValueAtTime(0, t+a+hold+rel);
+}
+function pad(t, m, dur){
+  for (const det of [-5, 5]){
+    const o = ac.createOscillator(), g = ac.createGain(), f = ac.createBiquadFilter();
+    o.type = 'triangle'; o.frequency.value = mtof(m); o.detune.value = det;
+    f.type = 'lowpass'; f.frequency.value = 900;
+    envelope(g, t, 0.012, 2.5, Math.max(0, dur-2.5), 3);
+    o.connect(f); f.connect(g); g.connect(Radio.nodes.mix);
+    o.start(t); o.stop(t+dur+3.2);
+  }
+}
+function bass(t, m, dur){
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = 'sine'; o.frequency.value = mtof(m);
+  envelope(g, t, 0.06, 1, Math.max(0, dur-1), 2);
+  o.connect(g); g.connect(Radio.nodes.mix); o.start(t); o.stop(t+dur+2.2);
+}
+function piano(t, m, vel){
+  const g = ac.createGain();
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vel, t+0.008);
+  g.gain.exponentialRampToValueAtTime(0.0001, t+4);
+  g.connect(Radio.nodes.mix);
+  for (const [mul, amp] of [[1,1],[2,0.3],[3,0.08]]){
+    const o = ac.createOscillator(), og = ac.createGain();
+    o.frequency.value = mtof(m)*mul; og.gain.value = amp;
+    o.connect(og); og.connect(g); o.start(t); o.stop(t+4.1);
+  }
+}
+function newSong(){
+  return { root: 48+Math.floor(Math.random()*8), prog: PROGS[Math.floor(Math.random()*PROGS.length)],
+    dur: 6.5+Math.random()*2.5, len: 20+Math.floor(Math.random()*10), density: 0.6+Math.random()*0.8 };
+}
+function playChord(t){
+  const S = Radio.song, ch = S.prog[Radio.chordN % S.prog.length];
+  for (const iv of ch.slice(0,4)){ let m = S.root+12+iv; while (m > 72) m -= 12; pad(t, m, S.dur); }
+  let b = S.root+ch[0]-12; while (b < 36) b += 12; bass(t, b, S.dur);
+  const pool = ch.map(iv => S.root+24+iv).concat([S.root+26, S.root+33]);
+  const n = Math.round((2+Math.random()*3)*S.density);
+  for (let i = 0; i < n; i++){
+    let m = pool[Math.floor(Math.random()*pool.length)]; while (m > 84) m -= 12;
+    piano(t + Math.random()*S.dur*0.9, m, 0.02+Math.random()*0.03);
+  }
+}
+function radioTick(){
+  if (!ac || !Radio.nodes || ended || !(settings.radio === 'music' || settings.radio === 'hwy')) return;
+  const t = ac.currentTime;
+  if (Radio.nextT < t) Radio.nextT = t + 0.3;
+  while (Radio.nextT < t + 1.5){
+    if (!Radio.song || Radio.chordN >= Radio.song.len){
+      if (Radio.song){ Radio.song = null; Radio.nextT += 4; continue; }   // 曲間
+      Radio.song = newSong(); Radio.chordN = 0;
+    }
+    playChord(Radio.nextT); Radio.nextT += Radio.song.dur; Radio.chordN++;
+  }
+  if (settings.radio === 'hwy' && !Radio.speaking && fade < 0.25 && performance.now() > Radio.speakAt) speak(composeAnnouncement());
+}
+setInterval(radioTick, 250);
+
+// --- 読み上げ ---
+let jaVoice = null;
+function pickVoice(){
+  if (!('speechSynthesis' in window)) return;
+  const vs = speechSynthesis.getVoices().filter(v => /^ja/i.test(v.lang));
+  jaVoice = vs.find(v => /Nanami/.test(v.name)) || vs.find(v => /Google/.test(v.name)) ||
+            vs.find(v => /Haruka|Ayumi|Kyoko|Sayaka/.test(v.name)) || vs[0] || null;
+}
+if ('speechSynthesis' in window){ pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+const pick = a => a[Math.floor(Math.random()*a.length)];
+function composeAnnouncement(){
+  const out = ['こちらは、ハイウェイラジオです。'];
+  const d = new Date(), h = d.getHours(), m = d.getMinutes();
+  if (Math.random() < 0.6) out.push(`時刻は、${h < 12 ? '午前' : '午後'}${h % 12}時${m ? m + '分' : ''}を、まわりました。`);
+  let nextTun = null;
+  for (const s of sections) if (s.type === 'tunnel' && s.s0 > sCam + 300){ nextTun = s; break; }
+  if (nextTun && nextTun.s0 - sCam < 3500){
+    const km = Math.max(0.5, Math.round((nextTun.s0 - sCam)/500)/2), len = Math.max(0.5, Math.round((nextTun.s1 - nextTun.s0)/100)/10);
+    out.push(`この先、およそ${km}キロ先に、トンネルがあります。長さは、${len}キロです。`);
+  }
+  out.push(pick([
+    'この先、区間内に、渋滞や事故の情報は、入っておりません。',
+    '現在、この先の区間は、順調に流れています。',
+    '上り線、下り線ともに、目立った渋滞はありません。',
+  ]));
+  const when = { night:'今夜は', dawn:'けさは', day:'きょうは', dusk:'今夜にかけて' }[settings.time];
+  out.push(pick({
+    clear:  [`${when}、おおむね晴れ。風は、弱いでしょう。`, '路面は、乾いています。', '山沿いでは、所により、霧が出ています。'],
+    cloudy: [`${when}、雲が多いものの、雨の心配は、ありません。`, '空は、厚い雲に、おおわれています。'],
+    rain:   ['現在、雨が降っています。路面が濡れていますので、スピードを控えめに。', '雨のため、視界が悪くなっています。車間距離を、十分にとってください。'],
+    fog:    ['霧のため、視界が悪くなっています。ライトを点灯し、速度を落としてください。', '濃い霧が、発生しています。前の車との距離に、ご注意ください。'],
+    snow:   ['雪が降っています。路面の凍結に、ご注意ください。', 'この先、チェーン規制は、行われていません。雪道の運転は、ゆっくりと。'],
+  }[weatherNow()]));
+  if (Math.random() < 0.5) out.push(pick([
+    'トンネル内では、ライトを点灯してください。',
+    '十分な車間距離を、とってください。',
+    `次の、${pick(['浜名湖','足柄','牧之原','日本平','上郷','養老'])}サービスエリアまで、およそ${8 + Math.floor(Math.random()*30)}キロです。`,
+    settings.time === 'day' ? '長時間の運転は、こまめに、休憩をとりましょう。' : '夜間の運転は、こまめに、休憩をとりましょう。',
+  ]));
+  out.push('以上、ハイウェイラジオでした。');
+  return out.join('');
+}
+function speak(text){
+  Radio.speakAt = performance.now() + (90 + Math.random()*90)*1000;
+  if (!('speechSynthesis' in window)) return;
+  const parts = text.split('。').filter(Boolean);   // Chrome は長文を途中で切るので文ごとに
+  Radio.speaking = true; duck(true);
+  parts.forEach((p, i) => {
+    const u = new SpeechSynthesisUtterance(p + '。');
+    u.lang = 'ja-JP'; u.rate = 0.82; u.pitch = 0.92;
+    u.volume = Math.min(1, (muted ? 0 : settings.rvol/100)*(1-fade)*1.1);
+    if (jaVoice) u.voice = jaVoice;
+    if (i === parts.length-1) u.onend = u.onerror = () => { Radio.speaking = false; duck(false); };
+    speechSynthesis.speak(u);
+  });
+}
+function duck(on){
+  if (!Radio.nodes || settings.radio !== 'hwy') return;
+  Radio.nodes.music.gain.setTargetAtTime(on ? 0.15 : 0.45, ac.currentTime, 0.5);
+}
+
+function setRadioStatus(txt){ const el = document.getElementById('pRStatus'); el.hidden = !txt; el.textContent = txt || ''; }
+function setChannel(ch){
+  settings.radio = ch; saveSettings();
+  document.getElementById('pRadio').value = ch; setRadioStatus('');
+  if (!ac) return;
+  initRadio();
+  const t = ac.currentTime, N = Radio.nodes;
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  Radio.speaking = false;
+  if (Radio.el){ Radio.el.pause(); Radio.el.removeAttribute('src'); Radio.el = null; }
+  Radio.stBase = (ch === 'music' || ch === 'hwy') ? 0.008 : 0;
+  N.st.gain.cancelScheduledValues(t);                         // 選局の「ザッ」
+  N.st.gain.setValueAtTime(0.09, t); N.st.gain.linearRampToValueAtTime(Radio.stBase, t+0.45);
+  N.music.gain.setTargetAtTime(ch === 'music' ? 0.9 : ch === 'hwy' ? 0.45 : 0, t+0.3, 0.4);
+  Radio.song = null; Radio.chordN = 0; Radio.nextT = t + 0.6;
+  Radio.speakAt = performance.now() + 5000;
+  if (ch === 'net'){
+    if (!settings.netUrl){ setRadioStatus('URLがタイトル画面で未設定です'); return; }
+    const el = new Audio(settings.netUrl); el.volume = 0; Radio.el = el;
+    el.onerror = () => setRadioStatus('配信を再生できませんでした');
+    el.play().catch(() => setRadioStatus('配信を再生できませんでした'));
+  }
+}
+function updateRadio(tf, fade){
+  if (!Radio.nodes) return;
+  const v = (muted ? 0 : settings.rvol/100)*(1-fade);
+  Radio.nodes.out.gain.setTargetAtTime(v*1.6, ac.currentTime, 0.5);
+  if (Radio.stBase) Radio.nodes.st.gain.setTargetAtTime(Radio.stBase*(1+1.5*tf), ac.currentTime, 0.8);
+  if (Radio.el) Radio.el.volume = Math.min(1, v);
+}
+
+// ================= コックピット（2D 重ね描き） =================
+const cv2 = document.getElementById('cockpit'), c2 = cv2.getContext('2d');
+// ワイパーとフロントガラスの水滴・雪
+const WIPER_REST = Math.PI*0.99, WIPER_MAX = Math.PI*0.4, WIPER_SWEEP = 1.3;
+const glass = { drops: [], phase: 99, wait: 0, ang: WIPER_REST };
+function wiperPivots(w, h){ return [[w*0.60, h*0.82, w*0.46], [w*0.16, h*0.82, w*0.42]]; }
+function updateGlass(dt, w, h){
+  const rainy = E.rain > 0.05 || E.snowFall > 0.05;
+  const shelter = 1 - tf;
+  // 水滴を追加
+  const rate = (E.rain*28 + E.snowFall*14)*shelter*(0.4 + 0.6*Math.min(1, speed/25));
+  let n = rate*dt; while (n > 0){ if (Math.random() < n) glass.drops.push({
+      x: w*(0.06 + Math.random()*0.88), y: h*(0.05 + Math.random()*0.72),
+      r: h*(0.002 + Math.random()*0.004), snow: Math.random() < E.snowFall/(E.rain + E.snowFall + 1e-6), age: 0 }); n -= 1; }
+  if (glass.drops.length > 500) glass.drops.splice(0, glass.drops.length - 500);
+  for (const d of glass.drops) d.age += dt;
+  // ワイパーの動き（間欠）
+  const prev = glass.ang;
+  if (glass.phase < WIPER_SWEEP){
+    const before = glass.phase;
+    glass.phase += dt;
+    if (before < WIPER_SWEEP/2 && glass.phase >= WIPER_SWEEP/2) wiperThump();
+    const p = Math.min(1, glass.phase/WIPER_SWEEP);
+    glass.ang = WIPER_REST - (WIPER_REST - WIPER_MAX)*(1 - Math.cos(p*Math.PI*2))/2;
+    if (glass.phase >= WIPER_SWEEP){ glass.ang = WIPER_REST; wiperThump(); }
+  } else if (rainy){
+    glass.wait += dt;
+    if (glass.wait > (E.rain > 0.5 ? 1.2 : 3.5)){ glass.wait = 0; glass.phase = 0; }
+  }
+  // 拭き取り
+  if (prev !== glass.ang){
+    const lo = Math.min(prev, glass.ang), hi = Math.max(prev, glass.ang);
+    glass.drops = glass.drops.filter(d => !wiperPivots(w, h).some(([px, py, len]) => {
+      const a = Math.atan2(py - d.y, d.x - px), dist = Math.hypot(d.x - px, d.y - py);
+      return a >= lo - 0.02 && a <= hi + 0.02 && dist < len && dist > len*0.12;
+    }));
+  }
+}
+function drawGlass(w, h, light){
+  const v = Math.round(90 + 150*light);
+  for (const d of glass.drops){
+    if (d.snow){
+      const a = Math.max(0, 0.75 - d.age*0.12); if (a <= 0) continue;
+      c2.fillStyle = `rgba(${v+15},${v+15},${v+20},${a})`;
+    } else c2.fillStyle = `rgba(${v},${v+5},${v+15},0.28)`;
+    c2.beginPath(); c2.arc(d.x, d.y, d.r, 0, Math.PI*2); c2.fill();
+    if (!d.snow){ c2.fillStyle = `rgba(255,255,255,${0.12 + 0.3*light})`; c2.beginPath(); c2.arc(d.x - d.r*0.3, d.y - d.r*0.3, d.r*0.35, 0, Math.PI*2); c2.fill(); }
+  }
+  if (glass.ang < WIPER_REST - 0.01){
+    const col = shade(4);
+    for (const [px, py, len] of wiperPivots(w, h)){
+      const dx = Math.cos(glass.ang), dy = -Math.sin(glass.ang);
+      c2.strokeStyle = col; c2.lineCap = 'round';
+      c2.lineWidth = h*0.006; c2.beginPath(); c2.moveTo(px, py); c2.lineTo(px + dx*len*0.95, py + dy*len*0.95); c2.stroke();
+      c2.lineWidth = h*0.011; c2.beginPath(); c2.moveTo(px + dx*len*0.25, py + dy*len*0.25); c2.lineTo(px + dx*len, py + dy*len); c2.stroke();
+    }
+    c2.lineCap = 'butt';
+  }
+}
+// 夜はほぼ黒、昼は暗いグレーの内装
+let cockLight = 0;
+const shade = n => { const k = cockLight; return `rgb(${Math.round(n + k*46)},${Math.round(n + k*48)},${Math.round(n + k*53)})`; };
+function drawCockpit(env, dt){
+  const w = cv2.width, h = cv2.height;
+  cockLight = E.cock*(1 - 0.85*tf);
+  c2.clearRect(0,0,w,h);
+  updateGlass(dt, w, h);
+  drawGlass(w, h, Math.min(1, E.cock + env*0.6));
+  const vg = c2.createRadialGradient(w/2,h*0.48,h*0.35,w/2,h*0.5,Math.max(w,h)*0.75);
+  vg.addColorStop(0,'rgba(0,0,0,0)'); vg.addColorStop(1,`rgba(0,0,0,${0.55 - 0.3*cockLight})`);
+  if (!settings.dash){ c2.fillStyle = vg; c2.fillRect(0,0,w,h); return; }
+  const rim = a => `rgba(255,165,85,${(0.04+0.22*env)*a*(1-cockLight*0.7)})`;
+  c2.fillStyle = shade(1); c2.fillRect(0,0,w,h*0.045);
+  c2.fillStyle = shade(3);
+  c2.beginPath(); c2.moveTo(0,0); c2.lineTo(w*0.075,0); c2.lineTo(w*0.012,h*0.6); c2.lineTo(0,h*0.62); c2.fill();
+  c2.beginPath(); c2.moveTo(w,0); c2.lineTo(w*0.87,0); c2.lineTo(w*0.955,h*0.66); c2.lineTo(w,h*0.7); c2.fill();
+  c2.strokeStyle = rim(0.6); c2.lineWidth = 1.2;
+  c2.beginPath(); c2.moveTo(w*0.87,0); c2.lineTo(w*0.955,h*0.66); c2.stroke();
+  // ルームミラー
+  c2.fillStyle = shade(2); c2.fillRect(w*0.382,0,w*0.008,h*0.06);
+  c2.beginPath(); c2.roundRect ? c2.roundRect(w*0.31,h*0.055,w*0.155,h*0.058,h*0.012) : c2.rect(w*0.31,h*0.055,w*0.155,h*0.058);
+  c2.fillStyle = shade(5); c2.fill(); c2.strokeStyle = rim(0.5); c2.stroke();
+  // ダッシュボード
+  const dg = c2.createLinearGradient(0,h*0.74,0,h);
+  dg.addColorStop(0, shade(7)); dg.addColorStop(1, shade(1));
+  c2.fillStyle = dg;
+  c2.beginPath(); c2.moveTo(0,h*0.79); c2.bezierCurveTo(w*0.3,h*0.765,w*0.7,h*0.75,w,h*0.745);
+  c2.lineTo(w,h); c2.lineTo(0,h); c2.closePath(); c2.fill();
+  c2.strokeStyle = rim(1); c2.lineWidth = 1.5;
+  c2.beginPath(); c2.moveTo(0,h*0.79); c2.bezierCurveTo(w*0.3,h*0.765,w*0.7,h*0.75,w,h*0.745); c2.stroke();
+  c2.fillStyle = shade(4);
+  c2.beginPath(); c2.moveTo(w*0.36,h*0.785); c2.bezierCurveTo(w*0.40,h*0.705,w*0.60,h*0.705,w*0.64,h*0.78); c2.closePath(); c2.fill();
+  c2.beginPath(); c2.moveTo(w*0.36,h*0.785); c2.bezierCurveTo(w*0.40,h*0.705,w*0.60,h*0.705,w*0.64,h*0.78); c2.stroke();
+  // メーター
+  const kmh = Math.round(speed*3.6), r = h*0.05, gy = h*0.86;
+  c2.lineWidth = Math.max(1, h*0.003);
+  for (const [cx, val, max] of [[w*0.445, 0.28, 1], [w*0.555, kmh, 180]]){
+    c2.strokeStyle = 'rgba(255,150,60,0.28)';
+    c2.beginPath(); c2.arc(cx,gy,r,Math.PI*0.75,Math.PI*2.25); c2.stroke();
+    for (let i = 0; i <= 9; i++){
+      const a = Math.PI*0.75 + Math.PI*1.5*i/9;
+      c2.beginPath(); c2.moveTo(cx+Math.cos(a)*r*0.82, gy+Math.sin(a)*r*0.82); c2.lineTo(cx+Math.cos(a)*r*0.95, gy+Math.sin(a)*r*0.95); c2.stroke();
+    }
+    const a = Math.PI*0.75 + Math.PI*1.5*Math.min(1,val/max);
+    c2.strokeStyle = 'rgba(255,120,50,0.55)';
+    c2.beginPath(); c2.moveTo(cx,gy); c2.lineTo(cx+Math.cos(a)*r*0.85, gy+Math.sin(a)*r*0.85); c2.stroke();
+  }
+  c2.fillStyle = 'rgba(255,160,70,0.45)'; c2.font = `${Math.round(h*0.022)}px sans-serif`; c2.textAlign = 'center';
+  c2.fillText(String(kmh), w*0.5, gy+h*0.008);
+  // ハンドル
+  const wx = w*0.5, wy = h*1.13, wr = h*0.37;
+  c2.strokeStyle = shade(2); c2.lineWidth = h*0.05;
+  c2.beginPath(); c2.arc(wx,wy,wr,0,Math.PI*2); c2.stroke();
+  c2.lineWidth = h*0.06;
+  for (const sgn of [-1,1]){ c2.beginPath(); c2.moveTo(wx,wy); c2.lineTo(wx+sgn*wr*Math.cos(0.35), wy-wr*Math.sin(0.35)); c2.stroke(); }
+  c2.strokeStyle = rim(0.7); c2.lineWidth = 1.2;
+  c2.beginPath(); c2.arc(wx,wy,wr+h*0.025,Math.PI*1.2,Math.PI*1.8); c2.stroke();
+  c2.fillStyle = vg; c2.fillRect(0,0,w,h);
+}
+
+// ================= 状態・メインループ =================
+let sCam = 60, speed = settings.speed/3.6, paused = false, started = false, ended = false;
+let T = 0, last = performance.now(), tf = 0, env = 0, timerEnd = 0, fade = 0;
+const dimEl = document.getElementById('dim');
+
+function resize(){
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix();
+  const r = Math.min(devicePixelRatio, CFG.pixelRatioMax);
+  cv2.width = Math.round(innerWidth*r); cv2.height = Math.round(innerHeight*r);
+}
+addEventListener('resize', resize); resize();
+updateChunks(true);
+
+function frame(now){
+  if (ended) return;
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.1, (now-last)/1000); last = now; T += dt;
+  const target = paused ? 0 : settings.speed/3.6;
+  speed += (target-speed)*Math.min(1, dt*0.35);
+  sCam += speed*dt;
+  updateChunks(false);
+
+  const wander = 0.12*Math.sin(T*0.05) + 0.06*Math.sin(T*0.13+1);
+  OFF = at(sCam, 1.4+wander, 1.2);
+  const tg = at(sCam+30, 1.5+wander*0.5, 1.05);
+  const bob = speed/25;
+  camera.position.set(0, (0.004*Math.sin(T*9.1)+0.003*Math.sin(T*5.3))*bob, 0);
+  camera.lookAt(tg[0]-OFF[0], tg[1]-OFF[1], tg[2]-OFF[2]);
+  camera.updateMatrixWorld(); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+  upViewU.value.set(0,1,0).transformDirection(camera.matrixWorldInverse);
+  updateEnv(dt);
+  for (const c of chunks.values()) c.group.position.set(c.origin[0]-OFF[0], c.origin[1]-OFF[1], c.origin[2]-OFF[2]);
+  updateTraffic(dt);
+
+  const sec = sectionAt(sCam), inTun = sec.type === 'tunnel';
+  tf += ((inTun?1:0)-tf)*Math.min(1, dt*0.8);
+  const envT = inTun ? 0.6 : Math.min(1, street(sCam+4, 1.4))*E.street;
+  env += (envT-env)*Math.min(1, dt*3);
+  updateParticles(dt, OFF[3], env);
+
+  if (started && timerEnd){
+    const left = (timerEnd - Date.now())/1000;
+    fade = Math.max(0, Math.min(1, 1 - left/CFG.fadeSec));
+    if (fade >= 1) return finish();
+  } else fade = 0;
+  dimEl.style.opacity = (1 - (settings.bri/100)*(1-fade)).toFixed(3);
+
+  let pass = 0;
+  for (const c of overs) if (c.on){ const x = (c.s-sCam)/12; pass += 0.35*Math.exp(-x*x); }
+  for (const c of oncs) if (c.on && c.obj.visible){ const x = (c.s-sCam)/15; pass += 0.1*Math.exp(-x*x); }
+  updateAudio(tf, pass*Math.min(1,speed/20), fade);
+
+  renderer.render(scene, camera);
+  drawCockpit(env, dt);
+}
+requestAnimationFrame(frame);
+
+// ================= UI =================
+const $ = id => document.getElementById(id);
+$('tSpeed').value = settings.speed; $('tTimer').value = settings.timer; $('tVol').value = settings.vol;
+$('tBri').value = settings.bri; $('tDash').value = settings.dash;
+$('tRadio').value = settings.radio; $('tRVol').value = settings.rvol; $('tNet').value = settings.netUrl;
+const showNetRow = () => { $('tNetRow').hidden = $('tRadio').value !== 'net'; };
+$('tRadio').onchange = showNetRow; showNetRow();
+function syncPanel(){ $('pVol').value = settings.vol; $('pBri').value = settings.bri; $('pSpeed').value = settings.speed;
+  $('pRadio').value = settings.radio; $('pRVol').value = settings.rvol;
+  $('pTime').value = settings.time; $('pWeather').value = settings.weather; }
+$('pRadio').onchange = e => setChannel(e.target.value);
+$('tTime').value = settings.time; $('tWeather').value = settings.weather;
+function setTime(v){ settings.time = v; envTau = 3; saveSettings(); $('pTime').value = $('tTime').value = v; }
+function setWeather(v){ settings.weather = v; envTau = 3; autoNext = 0; if (v === 'auto') autoWeather = 'clear'; saveSettings(); $('pWeather').value = $('tWeather').value = v; }
+$('tTime').onchange = $('pTime').onchange = e => setTime(e.target.value);
+$('tWeather').onchange = $('pWeather').onchange = e => setWeather(e.target.value);
+$('pRVol').oninput = e => { settings.rvol = +e.target.value; saveSettings(); };
+
+let wakeLock = null;
+async function lockScreen(){ try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {} }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && started && !ended) lockScreen(); });
+
+$('go').onclick = () => {
+  settings.speed = +$('tSpeed').value; settings.timer = +$('tTimer').value; settings.vol = +$('tVol').value;
+  settings.bri = +$('tBri').value; settings.dash = +$('tDash').value;
+  settings.rvol = +$('tRVol').value; settings.netUrl = $('tNet').value.trim(); saveSettings();
+  initAudio(); ac.resume();
+  setChannel($('tRadio').value);
+  started = true;
+  timerEnd = settings.timer ? Date.now() + settings.timer*60000 : 0;
+  $('title').classList.add('gone');
+  syncPanel(); lockScreen(); idle();
+};
+$('tBri').oninput = e => { settings.bri = +e.target.value; };
+$('pVol').oninput = e => { settings.vol = +e.target.value; saveSettings(); };
+$('pBri').oninput = e => { settings.bri = +e.target.value; saveSettings(); };
+$('pSpeed').onchange = e => { settings.speed = +e.target.value; saveSettings(); };
+$('pTimerOff').onclick = () => { timerEnd = 0; };
+$('pPause').onclick = () => togglePause();
+$('pFull').onclick = () => toggleFull();
+function togglePause(){ paused = !paused; $('pPause').textContent = paused ? '再開' : '一時停止'; }
+function toggleFull(){ document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(()=>{}); }
+
+setInterval(() => {
+  if (!started) return;
+  if (!timerEnd){ $('pTimer').textContent = 'タイマー: なし'; return; }
+  const s = Math.max(0, Math.round((timerEnd-Date.now())/1000));
+  $('pTimer').textContent = `タイマー: 残り ${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
+}, 1000);
+
+let idleTimer = 0;
+function idle(){ clearTimeout(idleTimer); idleTimer = setTimeout(() => { $('panel').classList.remove('show'); document.body.classList.add('idle'); }, 3000); }
+addEventListener('mousemove', () => {
+  if (!started || ended) return;
+  $('panel').classList.add('show'); document.body.classList.remove('idle'); idle();
+});
+addEventListener('keydown', e => {
+  if (!started) return;
+  if (e.code === 'KeyF') toggleFull();
+  else if (e.code === 'Space'){ e.preventDefault(); togglePause(); }
+  else if (e.code === 'KeyM') muted = !muted;
+  else if (e.code === 'KeyH'){ settings.dash = settings.dash ? 0 : 1; saveSettings(); }
+  else if (e.code === 'KeyT'){ const o = ['night','dawn','day','dusk']; setTime(o[(o.indexOf(settings.time)+1) % o.length]); }
+  else if (e.code === 'KeyW'){ const o = ['clear','cloudy','rain','fog','snow','auto']; setWeather(o[(o.indexOf(settings.weather)+1) % o.length]); }
+  else if (e.code === 'KeyR'){
+    const order = settings.netUrl ? ['off','music','hwy','net'] : ['off','music','hwy'];
+    setChannel(order[(order.indexOf(settings.radio)+1) % order.length]);
+  }
+});
+
+function finish(){
+  ended = true;
+  dimEl.style.opacity = 1;
+  $('panel').classList.remove('show');
+  $('msg').style.opacity = 0.6; setTimeout(() => $('msg').style.opacity = 0, 6000);
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  if (Radio.el) Radio.el.pause();
+  if (ac) ac.suspend();
+  if (wakeLock) { wakeLock.release().catch(()=>{}); wakeLock = null; }
+}
+</script>
+</body>
+</html>
