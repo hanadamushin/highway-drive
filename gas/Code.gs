@@ -13,11 +13,12 @@ const TZ = 'Asia/Tokyo';
 const SHEETS = {
   participants: ['participant_id', 'nickname', 'age', 'usual_latency', 'registered_at', 'received_at'],
   sessions: ['session_id', 'participant_id', 'nickname', 'condition', 'start', 'sleepiness', 'time', 'weather', 'radio',
-             'timer_min', 'speed', 'device', 'end', 'end_reason', 'duration_min', 'last_interaction_min', 'zones', 'received_at'],
-  surveys: ['session_id', 'participant_id', 'condition', 'asleep', 'latency', 'last_scene', 'vs_usual', 'comment',
-            'answered_at', 'received_at'],
+             'timer_min', 'speed', 'device', 'end', 'end_reason', 'duration_min', 'last_interaction_min', 'zones',
+             'dest', 'arrival_at', 'wake_lock', 'received_at'],
+  surveys: ['session_id', 'participant_id', 'condition', 'asleep', 'latency', 'last_scene', 'vs_usual',
+            'dest_answer', 'dest_correct', 'judge', 'comment', 'answered_at', 'received_at'],
 };
-const TIME_KEYS = ['registered_at', 'start', 'end', 'answered_at'];
+const TIME_KEYS = ['registered_at', 'start', 'end', 'arrival_at', 'answered_at'];
 
 function doPost(e) {
   const lock = LockService.getScriptLock();
@@ -28,7 +29,7 @@ function doPost(e) {
     const d = msg.data || {};
     d.received_at = new Date().toISOString();
     if (msg.type === 'register') upsert_('participants', 'participant_id', d);
-    else if (msg.type === 'session_start' || msg.type === 'session_end') upsert_('sessions', 'session_id', d);
+    else if (msg.type === 'session_start' || msg.type === 'session_update' || msg.type === 'session_end') upsert_('sessions', 'session_id', d);
     else if (msg.type === 'survey') upsert_('surveys', 'session_id', d);
     else return json_({ ok: false, error: 'unknown type' });
     return json_({ ok: true });
@@ -107,28 +108,36 @@ function makeSummary() {
   const agg = {};
   surveys.forEach(function (r) {
     const k = r.participant_id + '|' + r.condition;
-    const a = agg[k] || (agg[k] = { pid: r.participant_id, cond: r.condition, n: 0, yes: 0, lat: [], vs: [], sleepy: [] });
+    const a = agg[k] || (agg[k] = { pid: r.participant_id, cond: r.condition, n: 0, yes: 0, lat: [], vs: [], sleepy: [], ver: 0, unver: 0 });
     a.n++;
     if (r.asleep === 'yes') a.yes++;
+    if (r.judge === 'awake_verified') a.ver++;
+    if (r.judge === 'awake_unverified') a.unver++;
     if (LATENCY_MIN[r.latency] !== undefined) a.lat.push(LATENCY_MIN[r.latency]);
     if (r.vs_usual !== '') a.vs.push(Number(r.vs_usual));
     if (sleepiness[r.session_id]) a.sleepy.push(sleepiness[r.session_id]);
   });
 
-  const out = [['参加者ID', 'ニックネーム', '条件', '回数', '寝落ちできた率', '寝つき時間の中央値(分)', '普段比の平均(1-5)', '開始時の眠気の平均(1-5)']];
+  const HEAD = ['回数', '寝落ちできた率(自己申告)', '起きていた:到着地で確認', '起きていた:確認できず', '寝落ち率(判定込み)',
+                '寝つき時間の中央値(分)', '普段比の平均(1-5)', '開始時の眠気の平均(1-5)'];
+  const out = [['参加者ID', 'ニックネーム', '条件'].concat(HEAD)];
   Object.keys(agg).sort().forEach(function (k) {
     const a = agg[k];
     out.push([a.pid, nick[a.pid] || '', a.cond === 'still' ? '静止画' : 'ドライブ', a.n,
-              a.n ? a.yes / a.n : '', median_(a.lat), mean_(a.vs), mean_(a.sleepy)]);
+              a.n ? a.yes / a.n : '', a.ver, a.unver, a.n ? (a.yes + a.unver) / a.n : '',
+              median_(a.lat), mean_(a.vs), mean_(a.sleepy)]);
   });
 
   // 条件全体
-  out.push([], ['条件全体', '', '条件', '回数', '寝落ちできた率', '寝つき時間の中央値(分)', '普段比の平均(1-5)', '開始時の眠気の平均(1-5)']);
+  out.push([], ['条件全体', '', '条件'].concat(HEAD));
   ['drive', 'still'].forEach(function (c) {
     const rs = surveys.filter(function (r) { return r.condition === c; });
     const lat = rs.map(function (r) { return LATENCY_MIN[r.latency]; }).filter(function (v) { return v !== undefined; });
+    const cnt = function (f) { return rs.filter(f).length; };
+    const yes = cnt(function (r) { return r.asleep === 'yes'; }), unver = cnt(function (r) { return r.judge === 'awake_unverified'; });
     out.push(['', '', c === 'still' ? '静止画' : 'ドライブ', rs.length,
-              rs.length ? rs.filter(function (r) { return r.asleep === 'yes'; }).length / rs.length : '',
+              rs.length ? yes / rs.length : '', cnt(function (r) { return r.judge === 'awake_verified'; }), unver,
+              rs.length ? (yes + unver) / rs.length : '',
               median_(lat), mean_(rs.map(function (r) { return Number(r.vs_usual); }).filter(function (v) { return v; })),
               mean_(rs.map(function (r) { return sleepiness[r.session_id]; }).filter(function (v) { return v; }))]);
   });
@@ -140,7 +149,9 @@ function makeSummary() {
   sh.getRange(1, 1, out.length, width).setValues(out.map(function (r) { while (r.length < width) r.push(''); return r; }));
   sh.getRange(1, 1, 1, width).setFontWeight('bold');
   sh.getRange(2, 5, out.length, 1).setNumberFormat('0%');
-  sh.getRange(2, 6, out.length, 3).setNumberFormat('0.0');
+  sh.getRange(2, 8, out.length, 1).setNumberFormat('0%');
+  sh.getRange(2, 9, out.length, 3).setNumberFormat('0.0');
+  sh.getRange(out.length + 2, 1).setValue('寝落ち率(判定込み) = (自己申告で寝落ち + 「起きていた」が到着地で確認できなかった) ÷ 回数');
   sh.autoResizeColumns(1, width);
 }
 

@@ -51,6 +51,11 @@
   .opts label:has(input:checked){background:#3a2c18;border-color:#b98a4e;color:#fff}
   textarea{width:100%;box-sizing:border-box;background:#0b0b0f;color:#e0cba7;border:1px solid #3a3122;border-radius:3px;padding:6px 8px;font:inherit;font-size:12.5px}
   .err{color:#ff9a7a;font-size:12px;min-height:1em;margin-top:8px}
+  #arrive{position:fixed;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    pointer-events:none;opacity:0;transition:opacity 4s}
+  .arr-sub{color:#d9c6a6;font-size:14px;letter-spacing:.3em;margin-bottom:16px}
+  .arr-sign{background:#0b5a39;border:3px solid #e8e8e8;border-radius:8px;padding:12px 44px;color:#f2f2f2;
+    font-size:min(14vw,72px);font-weight:700;letter-spacing:.25em;font-family:"Yu Gothic","Hiragino Sans",sans-serif}
   #msg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:4;
     font-size:14px;letter-spacing:.3em;color:#6b5a44;opacity:0;transition:opacity 3s;pointer-events:none}
 </style>
@@ -60,6 +65,7 @@
 <canvas id="cockpit"></canvas>
 <div id="dim"></div>
 <div id="msg">おやすみなさい</div>
+<div id="arrive"><div class="arr-sub">目的地に到着しました</div><div class="arr-sign" id="arriveName"></div></div>
 
 <div id="title">
   <div class="card">
@@ -135,6 +141,10 @@
     <p id="svWhen"></p>
     <div class="q">寝落ちできましたか？</div>
     <div class="opts" data-name="asleep"></div>
+    <div id="svDestBox" hidden>
+      <div class="q">最後に画面に表示された「到着地」はどこでしたか？</div>
+      <div class="opts" data-name="dest"></div>
+    </div>
     <div class="q">寝つくまでの時間（体感）</div>
     <div class="opts" data-name="latency"></div>
     <div id="svSceneBox">
@@ -1842,11 +1852,13 @@ addEventListener('keydown', e => {
 });
 
 function finish(){
+  const inExp = curSession && !curSession.end;
   expEnd('timer');
   ended = true;
   dimEl.style.opacity = 1;
   $('panel').classList.remove('show');
-  $('msg').style.opacity = 0.6; setTimeout(() => $('msg').style.opacity = 0, 6000);
+  if (inExp) $('arrive').style.opacity = 0;        // 到着表示を消して真っ暗に
+  else { $('msg').style.opacity = 0.6; setTimeout(() => $('msg').style.opacity = 0, 6000); }
   if ('speechSynthesis' in window) speechSynthesis.cancel();
   if (Radio.el) Radio.el.pause();
   if (ac) ac.suspend();
@@ -1858,6 +1870,11 @@ const EXP_CFG = {
   GAS_URL: '',                    // GAS ウェブアプリの URL（空なら端末内に保存し、CSV で書き出し）
   TOKEN: 'highway-drive-2026',    // GAS 側の TOKEN と同じ文字列
   SURVEY_WITHIN_H: 36,            // この時間内の記録だけ翌朝アンケートの対象にする
+  EXP_MIN: 30,                    // 実験中のタイマー（分）。この時点で到着地を表示する
+  ARRIVAL_SEC: 120,               // 到着表示のあと、画面が暗くなるまでの秒数
+  // 到着地の候補。毎回ここからランダムに選び、翌朝の確認では残りを誤答の選択肢に使う
+  // （毎回「小林」に固定したい場合は ['小林'] だけにする。ただし2回目以降は答えを知られてしまう）
+  DESTINATIONS: ['小林', 'えびの', '人吉', '都城', '高原', '八代', '高鍋', '鹿屋'],
 };
 const xs = {
   get(k, d){ try { const v = localStorage.getItem('hd_' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
@@ -1907,9 +1924,15 @@ function expRefresh(){
   $('expDetail').hidden = !on;
   const cond = nextCondition();
   $('expCond').textContent = CONDITION_LABEL[cond];
-  $('expCondNote').textContent = cond === 'still'
+  $('expCondNote').innerHTML = (cond === 'still'
     ? '同じ夜景が止まったまま表示され、音は鳴りません。そのまま眠ってください。'
-    : '普段どおり使ってください。設定は毎回なるべく同じにすると比べやすくなります。';
+    : '普段どおり使ってください。設定は毎回なるべく同じにすると比べやすくなります。')
+    + `<br>実験中はタイマー${EXP_CFG.EXP_MIN}分で固定です。${EXP_CFG.EXP_MIN}分後に到着地が表示され、その${EXP_CFG.ARRIVAL_SEC/60}分後に画面が暗くなります。`
+    + 'スマホの自動ロックは短め（1〜5分）、省電力モードはオフにしてください。'
+    + ('wakeLock' in navigator ? '' : '<br><b>この端末は画面をつけたままにする機能に対応していません。自動ロックを「なし」にしてください。</b>');
+  // 実験中はタイマーを固定
+  $('tTimer').disabled = on;
+  if (on) $('tTimer').value = String(EXP_CFG.EXP_MIN);
   $('expCount').textContent = expSessions.filter(s => s.participant_id === participant.id).length;
   $('expPending').textContent = outbox.length;
 }
@@ -1930,14 +1953,28 @@ function expStart(){
     session_id: randId('S-', 8), participant_id: participant.id, nickname: participant.nickname, condition,
     start: new Date().toISOString(), sleepiness: +$('expSleepy').value,
     time: settings.time, weather: settings.weather, radio: condition === 'still' ? 'off' : settings.radio,
-    timer_min: settings.timer, speed: condition === 'still' ? 0 : settings.speed,
+    timer_min: EXP_CFG.EXP_MIN, speed: condition === 'still' ? 0 : settings.speed,
     device: /Mobi|Android|iPhone|iPad/.test(navigator.userAgent) ? 'mobile' : 'pc', zones: [],
+    dest: pick(EXP_CFG.DESTINATIONS), arrive_ms: Date.now() + EXP_CFG.EXP_MIN*60000,
+    wake_lock: 'wakeLock' in navigator,
   };
   expSessions.push(curSession); xs.set('sessions', expSessions);
   expSend('session_start', curSession);
   lastInteract = 0; lastZone = '';
+  // 30分で到着 → 2分かけて暗くなり終了（画面ON維持を解除するので、その後は端末の自動ロックで画面が消える）
+  timerEnd = curSession.arrive_ms + EXP_CFG.ARRIVAL_SEC*1000;
+  $('pTimerOff').disabled = true;                  // 実験中はタイマーを解除できない
   if (condition === 'still'){ controlMode = true; ctrlFrames = 0; muted = true; speed = 0; paused = true; }
 }
+// 到着地の表示（起きていたかを翌朝確かめるための手がかり）
+setInterval(() => {
+  if (!curSession || curSession.end || curSession.arrival_at || Date.now() < curSession.arrive_ms) return;
+  curSession.arrival_at = new Date().toISOString(); xs.set('sessions', expSessions);
+  expSend('session_update', curSession);
+  $('arriveName').textContent = curSession.dest;
+  $('arrive').style.opacity = (0.45 + 0.45*settings.bri/100).toFixed(2);
+  paused = true;                                   // 車は減速して止まる
+}, 1000);
 function expEnd(reason, beacon){
   if (!curSession || curSession.end) return;
   Object.assign(curSession, {
@@ -1998,15 +2035,32 @@ function openSurvey(s){
   const d = new Date(s.start);
   $('svWhen').textContent = `${d.getMonth()+1}月${d.getDate()}日 ${d.getHours()}:${String(d.getMinutes()).padStart(2,'0')} からの記録（${s.condition === 'still' ? '静止画' : 'ドライブ'}）について教えてください。`;
   $('svSceneBox').hidden = s.condition === 'still';
+  // 到着地の確認：正解1つ＋他の候補から誤答4つ＋「見ていない」を並べる（順番はランダム）
+  const wrong = EXP_CFG.DESTINATIONS.filter(d => d !== s.dest).sort(() => Math.random() - 0.5).slice(0, 4);
+  fillOpts('dest', [...[s.dest, ...wrong].sort(() => Math.random() - 0.5).map(d => [d, d]), ['unseen', '見ていない・覚えていない']]);
+  updateDestBox();
   $('surveyModal').hidden = false;
 }
+// 「寝落ちしなかった／わからない」と答え、かつ到着地が表示されていた場合だけ確認する
+const needDestCheck = () => surveyTarget && surveyTarget.arrival_at && ['no', 'unsure'].includes(optVal('asleep'));
+function updateDestBox(){ $('svDestBox').hidden = !needDestCheck(); }
+document.querySelector('.opts[data-name="asleep"]').addEventListener('change', updateDestBox);
 $('svLater').onclick = () => { $('surveyModal').hidden = true; };
 $('svOk').onclick = () => {
   const s = surveyTarget, ans = { asleep: optVal('asleep'), latency: optVal('latency'), vs_usual: optVal('vsUsual') };
   if (!ans.asleep || !ans.latency || !ans.vs_usual){ $('svErr').textContent = '必須の項目に答えてください。'; return; }
   const scene = s.condition === 'still' ? '' : optVal('scene');
   if (s.condition !== 'still' && !scene){ $('svErr').textContent = '最後に覚えている場面を選んでください。'; return; }
-  Object.assign(s, { surveyed: true, survey: { ...ans, last_scene: scene, comment: $('svComment').value.trim(), answered_at: new Date().toISOString() } });
+  const destAnswer = needDestCheck() ? optVal('dest') : '';
+  if (needDestCheck() && !destAnswer){ $('svErr').textContent = '最後に表示された到着地を選んでください。'; return; }
+  // 判定：自己申告の「起きていた」を到着地の正誤で裏づける
+  const destCorrect = destAnswer ? destAnswer === s.dest : '';
+  const judge = ans.asleep === 'yes' ? 'asleep_self'
+    : !s.arrival_at ? 'no_arrival'                       // 到着前にアプリを閉じた
+    : destCorrect ? 'awake_verified'                     // 到着地を正しく答えた＝起きていた
+    : 'awake_unverified';                                // 答えられない＝到着前に寝落ちしていた可能性
+  Object.assign(s, { surveyed: true, survey: { ...ans, last_scene: scene, dest_answer: destAnswer, dest_correct: destCorrect, judge,
+    comment: $('svComment').value.trim(), answered_at: new Date().toISOString() } });
   xs.set('sessions', expSessions);
   expSend('survey', { session_id: s.session_id, participant_id: s.participant_id, condition: s.condition, ...s.survey });
   $('surveyModal').hidden = true;
@@ -2015,7 +2069,8 @@ $('svOk').onclick = () => {
 // ---- CSV 書き出し（GAS 未設定時やバックアップ用） ----
 $('btnExport').onclick = () => {
   const cols = ['session_id','participant_id','nickname','condition','start','sleepiness','time','weather','radio','timer_min','speed','device',
-    'end','end_reason','duration_min','last_interaction_min','zones','asleep','latency','last_scene','vs_usual','comment','answered_at'];
+    'end','end_reason','duration_min','last_interaction_min','zones','dest','arrival_at','wake_lock',
+    'asleep','latency','last_scene','vs_usual','dest_answer','dest_correct','judge','comment','answered_at'];
   const rows = expSessions.map(s => cols.map(c => {
     let v = c in s ? s[c] : (s.survey ? s.survey[c] : '');
     if (Array.isArray(v)) v = v.map(z => `${z[0]}分:${ZONE_LABEL[z[1]] || z[1]}`).join(' / ');
