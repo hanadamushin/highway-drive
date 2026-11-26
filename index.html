@@ -1867,7 +1867,8 @@ function finish(){
 
 // ================= 実験モード（参加者登録・記録・翌朝のアンケート） =================
 const EXP_CFG = {
-  GAS_URL: '',                    // GAS ウェブアプリの URL（空なら端末内に保存し、CSV で書き出し）
+  GAS_URL: 'https://script.google.com/macros/s/AKfycbwUzS1zoHy7EKRzOul_1eSN402ZbRf1Zpeylw9Wpd8vXP3u9saGTkP76h4gGPhWB5sP/exec',
+                                  // ↑ GAS ウェブアプリの URL（空なら端末内に保存し、CSV で書き出し）
   TOKEN: 'highway-drive-2026',    // GAS 側の TOKEN と同じ文字列
   SURVEY_WITHIN_H: 36,            // この時間内の記録だけ翌朝アンケートの対象にする
   EXP_MIN: 30,                    // 実験中のタイマー（分）。この時点で到着地を表示する
