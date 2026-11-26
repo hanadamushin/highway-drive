@@ -51,6 +51,9 @@
   .opts label:has(input:checked){background:#3a2c18;border-color:#b98a4e;color:#fff}
   textarea{width:100%;box-sizing:border-box;background:#0b0b0f;color:#e0cba7;border:1px solid #3a3122;border-radius:3px;padding:6px 8px;font:inherit;font-size:12.5px}
   .err{color:#ff9a7a;font-size:12px;min-height:1em;margin-top:8px}
+  #afterBtn{position:fixed;left:50%;bottom:12%;transform:translateX(-50%);z-index:6;padding:12px 22px;opacity:0;
+    pointer-events:none;transition:opacity 1.5s;background:#0b0b0f;color:#9c8566;border:1px solid #3a3122;letter-spacing:.15em}
+  #afterBtn.show{opacity:.7;pointer-events:auto}
   #arrive{position:fixed;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;
     pointer-events:none;opacity:0;transition:opacity 4s}
   .arr-sub{color:#d9c6a6;font-size:14px;letter-spacing:.3em;margin-bottom:16px}
@@ -65,6 +68,7 @@
 <canvas id="cockpit"></canvas>
 <div id="dim"></div>
 <div id="msg">おやすみなさい</div>
+<button id="afterBtn">ふりかえりに答える</button>
 <div id="arrive"><div class="arr-sub">目的地に到着しました</div><div class="arr-sign" id="arriveName"></div></div>
 
 <div id="title">
@@ -93,6 +97,7 @@
     <div class="exp" id="expBox">
       <div id="expUnreg"><button class="sub" id="btnRegister">実験に参加する（参加者登録）</button></div>
       <div id="expReg" hidden>
+        <button class="sub" id="btnSurvey" hidden>前回のふりかえりに答える</button>
         <div class="row"><span>参加者</span><span id="expWho"></span></div>
         <div class="row"><span>実験として記録</span>
           <select id="expOn"><option value="1">する</option><option value="0">しない</option></select></div>
@@ -120,6 +125,7 @@
       <li>記録するもの：登録内容、使った日時・設定・条件、タイマー終了か途中で閉じたか、最後に操作した時刻、翌朝のアンケートの回答。</li>
       <li>カメラ・マイク・位置情報は使いません。</li>
       <li>データは集計して発表に使います。ニックネームは公開しません。削除したい場合は実施者に連絡してください。</li>
+      <li>記録の確かさを確かめるための仕掛けが含まれます（内容は実験の終了後にお伝えします）。</li>
       <li>参加は任意で、いつでもやめられます。医療機器ではなく、効果を保証するものでもありません。</li>
       <li><b>眠気を誘うため、運転中・運転前には絶対に使わないでください。</b></li>
     </ul>
@@ -1928,7 +1934,7 @@ function expRefresh(){
   $('expCondNote').innerHTML = (cond === 'still'
     ? '同じ夜景が止まったまま表示され、音は鳴りません。そのまま眠ってください。'
     : '普段どおり使ってください。設定は毎回なるべく同じにすると比べやすくなります。')
-    + `<br>実験中はタイマー${EXP_CFG.EXP_MIN}分で固定です。${EXP_CFG.EXP_MIN}分後に到着地が表示され、その${EXP_CFG.ARRIVAL_SEC/60}分後に画面が暗くなります。`
+    + `<br>実験中はタイマー${EXP_CFG.EXP_MIN}分で固定です。${EXP_CFG.EXP_MIN}分たつと自動で終了し、画面が暗くなります。`
     + 'スマホの自動ロックは短め（1〜5分）、省電力モードはオフにしてください。'
     + ('wakeLock' in navigator ? '' : '<br><b>この端末は画面をつけたままにする機能に対応していません。自動ロックを「なし」にしてください。</b>');
   // 実験中はタイマーを固定
@@ -1936,6 +1942,7 @@ function expRefresh(){
   if (on) $('tTimer').value = String(EXP_CFG.EXP_MIN);
   $('expCount').textContent = expSessions.filter(s => s.participant_id === participant.id).length;
   $('expPending').textContent = outbox.length;
+  $('btnSurvey').hidden = !pendingSurvey();
 }
 function expReady(){
   $('goErr').textContent = '';
@@ -2047,6 +2054,15 @@ const needDestCheck = () => surveyTarget && surveyTarget.arrival_at && ['no', 'u
 function updateDestBox(){ $('svDestBox').hidden = !needDestCheck(); }
 document.querySelector('.opts[data-name="asleep"]').addEventListener('change', updateDestBox);
 $('svLater').onclick = () => { $('surveyModal').hidden = true; };
+$('btnSurvey').onclick = () => { const p = pendingSurvey(); if (p) openSurvey(p); };
+// 終了後の暗い画面：タップでボタンを表示（寝返りなどで急に明るくならないよう、1回目は出すだけ）
+let afterTimer = 0;
+addEventListener('pointerdown', e => {
+  if (!ended || !pendingSurvey() || e.target === $('afterBtn')) return;
+  $('afterBtn').classList.add('show'); clearTimeout(afterTimer);
+  afterTimer = setTimeout(() => $('afterBtn').classList.remove('show'), 10000);
+});
+$('afterBtn').onclick = () => location.reload();
 $('svOk').onclick = () => {
   const s = surveyTarget, ans = { asleep: optVal('asleep'), latency: optVal('latency'), vs_usual: optVal('vsUsual') };
   if (!ans.asleep || !ans.latency || !ans.vs_usual){ $('svErr').textContent = '必須の項目に答えてください。'; return; }
@@ -2064,7 +2080,7 @@ $('svOk').onclick = () => {
     comment: $('svComment').value.trim(), answered_at: new Date().toISOString() } });
   xs.set('sessions', expSessions);
   expSend('survey', { session_id: s.session_id, participant_id: s.participant_id, condition: s.condition, ...s.survey });
-  $('surveyModal').hidden = true;
+  $('surveyModal').hidden = true; expRefresh();
 };
 
 // ---- CSV 書き出し（GAS 未設定時やバックアップ用） ----
