@@ -32,6 +32,25 @@
   [hidden]{display:none!important}
   input[type=text]{background:#0b0b0f;color:#e0cba7;border:1px solid #3a3122;border-radius:3px;padding:6px 8px;font:inherit;font-size:12.5px;width:100%;box-sizing:border-box}
   .note{font-size:11px;opacity:.5;margin-top:-6px;line-height:1.6}
+  #title{overflow-y:auto;padding:24px 0;box-sizing:border-box;align-items:flex-start}
+  #title .card,.modal .card{margin:auto}
+  .card{max-height:100%}
+  .exp{margin-top:18px;padding:12px 14px;border:1px solid #2a2419;border-radius:4px;background:rgba(20,16,10,.35)}
+  .exp .row{margin:8px 0}
+  .linkbtn{background:none;border:none;color:#c9a56f;text-decoration:underline;padding:0;font-size:12px;cursor:pointer}
+  button.sub{width:100%;padding:10px;border:1px solid #6b5536;background:transparent;color:#e8c89a;letter-spacing:.1em}
+  .modal{position:fixed;inset:0;z-index:20;display:flex;align-items:flex-start;justify-content:center;background:rgba(0,0,0,.82);overflow-y:auto;padding:20px 0}
+  .modal .card{background:#0c0b0e;border:1px solid #2a2419;border-radius:6px;padding:22px 20px;max-height:none}
+  .modal h2{font-weight:400;font-size:17px;letter-spacing:.15em;margin:0 0 12px;color:#e8c89a}
+  .modal p,.modal li{font-size:12.5px;line-height:1.75;opacity:.8}
+  .modal ul{padding-left:18px;margin:6px 0 12px}
+  .q{margin:16px 0 6px;font-size:13.5px}
+  .opts{display:flex;flex-wrap:wrap;gap:6px}
+  .opts label{border:1px solid #3a3122;border-radius:3px;padding:6px 10px;font-size:12.5px;cursor:pointer}
+  .opts input{display:none}
+  .opts label:has(input:checked){background:#3a2c18;border-color:#b98a4e;color:#fff}
+  textarea{width:100%;box-sizing:border-box;background:#0b0b0f;color:#e0cba7;border:1px solid #3a3122;border-radius:3px;padding:6px 8px;font:inherit;font-size:12.5px}
+  .err{color:#ff9a7a;font-size:12px;min-height:1em;margin-top:8px}
   #msg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:4;
     font-size:14px;letter-spacing:.3em;color:#6b5a44;opacity:0;transition:opacity 3s;pointer-events:none}
 </style>
@@ -65,9 +84,69 @@
     </div>
     <div class="row"><span>ダッシュボード</span>
       <select id="tDash"><option value="1" selected>表示</option><option value="0">非表示</option></select></div>
+    <div class="exp" id="expBox">
+      <div id="expUnreg"><button class="sub" id="btnRegister">実験に参加する（参加者登録）</button></div>
+      <div id="expReg" hidden>
+        <div class="row"><span>参加者</span><span id="expWho"></span></div>
+        <div class="row"><span>実験として記録</span>
+          <select id="expOn"><option value="1">する</option><option value="0">しない</option></select></div>
+        <div id="expDetail">
+          <div class="row"><span>今夜の条件</span><span id="expCond"></span></div>
+          <div class="row"><span>いまの眠気</span>
+            <select id="expSleepy"><option value="">選んでください</option><option value="1">1 とても目がさえている</option><option value="2">2 やや目がさえている</option><option value="3">3 どちらでもない</option><option value="4">4 やや眠い</option><option value="5">5 とても眠い</option></select></div>
+          <div class="note" id="expCondNote"></div>
+        </div>
+        <div class="note">記録 <span id="expCount">0</span> 回 ／ 未送信 <span id="expPending">0</span> 件 ／ <button class="linkbtn" id="btnExport">CSVで書き出す</button></div>
+      </div>
+    </div>
+    <div class="err" id="goErr"></div>
     <button class="go" id="go">出 発</button>
     <div class="keys">F 全画面 ／ Space 一時停止 ／ M ミュート ／ H ダッシュボード ／ R ラジオ切替 ／ T 時間帯 ／ W 天気<br>
       タイマー終了時は最後の2分で音と画面がゆっくり消えます。</div>
+  </div>
+</div>
+
+<div class="modal" id="regModal" hidden>
+  <div class="card">
+    <h2>参加者登録</h2>
+    <p>「高速道路の風景で眠りやすくなるか」を調べる小さな試験です。発表用の予備的なデータとして使います。</p>
+    <ul>
+      <li>記録するもの：登録内容、使った日時・設定・条件、タイマー終了か途中で閉じたか、最後に操作した時刻、翌朝のアンケートの回答。</li>
+      <li>カメラ・マイク・位置情報は使いません。</li>
+      <li>データは集計して発表に使います。ニックネームは公開しません。削除したい場合は実施者に連絡してください。</li>
+      <li>参加は任意で、いつでもやめられます。医療機器ではなく、効果を保証するものでもありません。</li>
+      <li><b>眠気を誘うため、運転中・運転前には絶対に使わないでください。</b></li>
+    </ul>
+    <div class="q">ニックネーム（本名でなくてOK）</div>
+    <input type="text" id="regName" maxlength="20">
+    <div class="q">年代</div>
+    <div class="opts" data-name="age"></div>
+    <div class="q">普段の寝つき</div>
+    <div class="opts" data-name="usual"></div>
+    <div class="q"><label><input type="checkbox" id="regAgree"> 上の説明を読み、参加に同意します</label></div>
+    <div class="err" id="regErr"></div>
+    <div class="row"><button id="regCancel">キャンセル</button><button id="regOk">登録する</button></div>
+  </div>
+</div>
+
+<div class="modal" id="surveyModal" hidden>
+  <div class="card">
+    <h2>前回のふりかえり</h2>
+    <p id="svWhen"></p>
+    <div class="q">寝落ちできましたか？</div>
+    <div class="opts" data-name="asleep"></div>
+    <div class="q">寝つくまでの時間（体感）</div>
+    <div class="opts" data-name="latency"></div>
+    <div id="svSceneBox">
+      <div class="q">最後に覚えている場面</div>
+      <div class="opts" data-name="scene"></div>
+    </div>
+    <div class="q">普段と比べた寝つき</div>
+    <div class="opts" data-name="vsUsual"></div>
+    <div class="q">ひとこと（任意）</div>
+    <textarea id="svComment" rows="2" maxlength="300"></textarea>
+    <div class="err" id="svErr"></div>
+    <div class="row"><button id="svLater">あとで</button><button id="svOk">送信する</button></div>
   </div>
 </div>
 
@@ -1645,6 +1724,11 @@ function frame(now){
   if (ended) return;
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, (now-last)/1000); last = now; T += dt;
+  if (controlMode && ctrlFrames++ > 40){          // 比較条件：静止画のまま、タイマーと明るさだけ処理
+    if (timerEnd){ fade = Math.max(0, Math.min(1, 1 - (timerEnd - Date.now())/1000/CFG.fadeSec)); if (fade >= 1) return finish(); }
+    dimEl.style.opacity = (1 - (settings.bri/100)*(1-fade)).toFixed(3);
+    return;
+  }
   const target = paused ? 0 : settings.speed/3.6;
   speed += (target-speed)*Math.min(1, dt*0.35);
   sCam += speed*dt;
@@ -1708,6 +1792,7 @@ async function lockScreen(){ try { if ('wakeLock' in navigator) wakeLock = await
 document.addEventListener('visibilitychange', () => { if (!document.hidden && started && !ended) lockScreen(); });
 
 $('go').onclick = () => {
+  if (!expReady()) return;
   settings.speed = +$('tSpeed').value; settings.timer = +$('tTimer').value; settings.vol = +$('tVol').value;
   settings.bri = +$('tBri').value; settings.dash = +$('tDash').value;
   settings.rvol = +$('tRVol').value; settings.netUrl = $('tNet').value.trim(); saveSettings();
@@ -1717,6 +1802,7 @@ $('go').onclick = () => {
   timerEnd = settings.timer ? Date.now() + settings.timer*60000 : 0;
   $('title').classList.add('gone');
   syncPanel(); lockScreen(); idle();
+  expStart();
 };
 $('tBri').oninput = e => { settings.bri = +e.target.value; };
 $('pVol').oninput = e => { settings.vol = +e.target.value; saveSettings(); };
@@ -1756,6 +1842,7 @@ addEventListener('keydown', e => {
 });
 
 function finish(){
+  expEnd('timer');
   ended = true;
   dimEl.style.opacity = 1;
   $('panel').classList.remove('show');
@@ -1765,6 +1852,182 @@ function finish(){
   if (ac) ac.suspend();
   if (wakeLock) { wakeLock.release().catch(()=>{}); wakeLock = null; }
 }
+
+// ================= 実験モード（参加者登録・記録・翌朝のアンケート） =================
+const EXP_CFG = {
+  GAS_URL: '',                    // GAS ウェブアプリの URL（空なら端末内に保存し、CSV で書き出し）
+  TOKEN: 'highway-drive-2026',    // GAS 側の TOKEN と同じ文字列
+  SURVEY_WITHIN_H: 36,            // この時間内の記録だけ翌朝アンケートの対象にする
+};
+const xs = {
+  get(k, d){ try { const v = localStorage.getItem('hd_' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v){ try { localStorage.setItem('hd_' + k, JSON.stringify(v)); } catch (e) {} },
+};
+let participant = xs.get('participant', null);
+let expSessions = xs.get('sessions', []);
+let outbox = xs.get('outbox', []);
+let curSession = null, controlMode = false, ctrlFrames = 0, lastInteract = 0, lastZone = '';
+const CONDITION_LABEL = { drive: 'ドライブ（動き・音あり）', still: '静止画（比較用：動き・音なし）' };
+const ZONE_LABEL = { forest:'山林', rural:'田園', logistics:'倉庫', coast:'海', city:'ビル', lovehotel:'ホテル街' };
+const randId = (p, n) => { const c = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = p; for (let i = 0; i < n; i++) s += c[Math.floor(Math.random()*c.length)]; return s; };
+const minsSince = iso => Math.round((Date.now() - Date.parse(iso))/6000)/10;
+
+// ---- 送信（失敗しても端末内に残し、次回以降に再送） ----
+function expSend(type, data){
+  outbox.push({ type, data, token: EXP_CFG.TOKEN }); xs.set('outbox', outbox);
+  expFlush(); expRefresh();
+}
+let flushing = false;
+async function expFlush(){
+  if (!EXP_CFG.GAS_URL || flushing || !outbox.length || !navigator.onLine) return;
+  flushing = true;
+  try {
+    while (outbox.length){
+      // text/plain の no-cors 送信（プリフライト不要）。GAS 側は ID で上書きするので重複しても安全
+      await fetch(EXP_CFG.GAS_URL, { method: 'POST', mode: 'no-cors', body: JSON.stringify(outbox[0]) });
+      outbox.shift(); xs.set('outbox', outbox);
+    }
+  } catch (e) {} finally { flushing = false; expRefresh(); }
+}
+addEventListener('online', expFlush);
+
+// ---- 条件の割り当て：夜ごとに交互、参加者IDで始まりの条件を入れ替え（カウンターバランス） ----
+function nextCondition(){
+  const n = expSessions.filter(s => s.participant_id === participant.id).length;
+  const flip = participant.id.charCodeAt(participant.id.length-1) % 2;
+  return (n + flip) % 2 === 0 ? 'drive' : 'still';
+}
+
+// ---- タイトル画面の表示 ----
+function expRefresh(){
+  $('expUnreg').hidden = !!participant; $('expReg').hidden = !participant;
+  if (!participant) return;
+  $('expWho').textContent = `${participant.nickname}（${participant.id}）`;
+  const on = $('expOn').value === '1';
+  $('expDetail').hidden = !on;
+  const cond = nextCondition();
+  $('expCond').textContent = CONDITION_LABEL[cond];
+  $('expCondNote').textContent = cond === 'still'
+    ? '同じ夜景が止まったまま表示され、音は鳴りません。そのまま眠ってください。'
+    : '普段どおり使ってください。設定は毎回なるべく同じにすると比べやすくなります。';
+  $('expCount').textContent = expSessions.filter(s => s.participant_id === participant.id).length;
+  $('expPending').textContent = outbox.length;
+}
+function expReady(){
+  $('goErr').textContent = '';
+  if (participant && $('expOn').value === '1' && !$('expSleepy').value){
+    $('goErr').textContent = '「いまの眠気」を選んでから出発してください。'; return false;
+  }
+  return true;
+}
+$('expOn').onchange = expRefresh;
+
+// ---- 出発・終了 ----
+function expStart(){
+  if (!participant || $('expOn').value !== '1') return;
+  const condition = nextCondition();
+  curSession = {
+    session_id: randId('S-', 8), participant_id: participant.id, nickname: participant.nickname, condition,
+    start: new Date().toISOString(), sleepiness: +$('expSleepy').value,
+    time: settings.time, weather: settings.weather, radio: condition === 'still' ? 'off' : settings.radio,
+    timer_min: settings.timer, speed: condition === 'still' ? 0 : settings.speed,
+    device: /Mobi|Android|iPhone|iPad/.test(navigator.userAgent) ? 'mobile' : 'pc', zones: [],
+  };
+  expSessions.push(curSession); xs.set('sessions', expSessions);
+  expSend('session_start', curSession);
+  lastInteract = 0; lastZone = '';
+  if (condition === 'still'){ controlMode = true; ctrlFrames = 0; muted = true; speed = 0; paused = true; }
+}
+function expEnd(reason, beacon){
+  if (!curSession || curSession.end) return;
+  Object.assign(curSession, {
+    end: new Date().toISOString(), end_reason: reason, duration_min: minsSince(curSession.start),
+    last_interaction_min: lastInteract ? Math.round(lastInteract/6)/10 : '',
+  });
+  xs.set('sessions', expSessions);
+  const item = { type: 'session_end', data: curSession, token: EXP_CFG.TOKEN };
+  if (beacon && EXP_CFG.GAS_URL && navigator.sendBeacon && navigator.sendBeacon(EXP_CFG.GAS_URL, JSON.stringify(item))) return;
+  expSend('session_end', curSession);
+}
+addEventListener('pagehide', () => expEnd('closed', true));
+// 走行中に操作があった時刻（＝その時点では起きていた）と、通過した景色ゾーンを記録
+for (const ev of ['pointerdown', 'keydown', 'wheel']) addEventListener(ev, () => {
+  if (curSession && !curSession.end) lastInteract = (Date.now() - Date.parse(curSession.start))/1000;
+});
+setInterval(() => {
+  if (!curSession || curSession.end || controlMode) return;
+  const z = zoneAt(sCam).type;
+  if (z !== lastZone){ lastZone = z; curSession.zones.push([minsSince(curSession.start), z]); xs.set('sessions', expSessions); }
+}, 5000);
+
+// ---- 選択肢ボタン ----
+function fillOpts(name, items){
+  const box = document.querySelector(`.opts[data-name="${name}"]`);
+  box.innerHTML = items.map(([v, label]) => `<label><input type="radio" name="${name}" value="${v}">${label}</label>`).join('');
+}
+const optVal = name => { const el = document.querySelector(`input[name="${name}"]:checked`); return el ? el.value : ''; };
+fillOpts('age', [['10s','10代'],['20s','20代'],['30s','30代'],['40s','40代'],['50s','50代'],['60s+','60代以上']]);
+fillOpts('usual', [['fast','すぐ眠れる（10分以内）'],['normal','ふつう（10〜30分）'],['slow','時間がかかる（30分以上）']]);
+fillOpts('asleep', [['yes','はい'],['no','いいえ'],['unsure','わからない']]);
+fillOpts('latency', [['lt5','5分未満'],['5to15','5〜15分'],['15to30','15〜30分'],['30to60','30〜60分'],['60plus','60分以上'],['none','寝つけなかった']]);
+fillOpts('scene', [...Object.entries(ZONE_LABEL), ['tunnel','トンネル'], ['unknown','覚えていない']]);
+fillOpts('vsUsual', [['1','ずっと悪い'],['2','やや悪い'],['3','同じくらい'],['4','やや良い'],['5','ずっと良い']]);
+
+// ---- 参加者登録 ----
+$('btnRegister').onclick = () => { $('regModal').hidden = false; };
+$('regCancel').onclick = () => { $('regModal').hidden = true; };
+$('regOk').onclick = () => {
+  const nickname = $('regName').value.trim(), age = optVal('age'), usual = optVal('usual');
+  if (!nickname || !age || !usual){ $('regErr').textContent = 'すべての項目を入力してください。'; return; }
+  if (!$('regAgree').checked){ $('regErr').textContent = '同意のチェックが必要です。'; return; }
+  participant = { id: randId('P-', 6), nickname, age, usual, registered_at: new Date().toISOString() };
+  xs.set('participant', participant);
+  expSend('register', { participant_id: participant.id, nickname, age, usual_latency: usual, registered_at: participant.registered_at });
+  $('regModal').hidden = true; expRefresh();
+};
+
+// ---- 翌朝のアンケート（次にアプリを開いたとき） ----
+let surveyTarget = null;
+function pendingSurvey(){
+  if (!participant) return null;
+  return [...expSessions].reverse().find(s => s.participant_id === participant.id && !s.surveyed &&
+    Date.now() - Date.parse(s.start) < EXP_CFG.SURVEY_WITHIN_H*3600000) || null;
+}
+function openSurvey(s){
+  surveyTarget = s;
+  const d = new Date(s.start);
+  $('svWhen').textContent = `${d.getMonth()+1}月${d.getDate()}日 ${d.getHours()}:${String(d.getMinutes()).padStart(2,'0')} からの記録（${s.condition === 'still' ? '静止画' : 'ドライブ'}）について教えてください。`;
+  $('svSceneBox').hidden = s.condition === 'still';
+  $('surveyModal').hidden = false;
+}
+$('svLater').onclick = () => { $('surveyModal').hidden = true; };
+$('svOk').onclick = () => {
+  const s = surveyTarget, ans = { asleep: optVal('asleep'), latency: optVal('latency'), vs_usual: optVal('vsUsual') };
+  if (!ans.asleep || !ans.latency || !ans.vs_usual){ $('svErr').textContent = '必須の項目に答えてください。'; return; }
+  const scene = s.condition === 'still' ? '' : optVal('scene');
+  if (s.condition !== 'still' && !scene){ $('svErr').textContent = '最後に覚えている場面を選んでください。'; return; }
+  Object.assign(s, { surveyed: true, survey: { ...ans, last_scene: scene, comment: $('svComment').value.trim(), answered_at: new Date().toISOString() } });
+  xs.set('sessions', expSessions);
+  expSend('survey', { session_id: s.session_id, participant_id: s.participant_id, condition: s.condition, ...s.survey });
+  $('surveyModal').hidden = true;
+};
+
+// ---- CSV 書き出し（GAS 未設定時やバックアップ用） ----
+$('btnExport').onclick = () => {
+  const cols = ['session_id','participant_id','nickname','condition','start','sleepiness','time','weather','radio','timer_min','speed','device',
+    'end','end_reason','duration_min','last_interaction_min','zones','asleep','latency','last_scene','vs_usual','comment','answered_at'];
+  const rows = expSessions.map(s => cols.map(c => {
+    let v = c in s ? s[c] : (s.survey ? s.survey[c] : '');
+    if (Array.isArray(v)) v = v.map(z => `${z[0]}分:${ZONE_LABEL[z[1]] || z[1]}`).join(' / ');
+    return `"${String(v ?? '').replace(/"/g, '""')}"`;
+  }).join(','));
+  const blob = new Blob(['﻿' + [cols.join(','), ...rows].join('\n')], { type: 'text/csv' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = `highway-drive_${participant ? participant.id : 'data'}.csv`; a.click();
+};
+
+expRefresh(); expFlush();
+{ const p = pendingSurvey(); if (p) openSurvey(p); }
 </script>
 </body>
 </html>
