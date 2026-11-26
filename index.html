@@ -2,7 +2,15 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="夜の高速">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png">
 <title>夜の高速</title>
 <style>
   html,body{margin:0;height:100%;background:#000;overflow:hidden;
@@ -24,7 +32,7 @@
     color:#e8c89a;font-size:15px;letter-spacing:.45em}
   button.go:hover{background:rgba(185,138,78,.08)}
   .keys{margin-top:22px;font-size:11.5px;opacity:.42;line-height:1.9}
-  #panel{position:fixed;right:18px;bottom:18px;z-index:5;background:rgba(8,8,11,.78);border:1px solid #2a2419;
+  #panel{position:fixed;right:calc(18px + env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom));z-index:5;background:rgba(8,8,11,.78);border:1px solid #2a2419;
     padding:10px 16px;border-radius:6px;width:250px;opacity:0;transition:opacity .8s;pointer-events:none}
   #panel.show{opacity:1;pointer-events:auto}
   #panel .row{margin:9px 0;font-size:12.5px}
@@ -54,6 +62,9 @@
   #afterBtn{position:fixed;left:50%;bottom:12%;transform:translateX(-50%);z-index:6;padding:12px 22px;opacity:0;
     pointer-events:none;transition:opacity 1.5s;background:#0b0b0f;color:#9c8566;border:1px solid #3a3122;letter-spacing:.15em}
   #afterBtn.show{opacity:.7;pointer-events:auto}
+  .hint{margin:0 0 18px;padding:10px 12px;border:1px solid #4a3c26;border-radius:4px;background:rgba(60,44,20,.35);font-size:12.5px;line-height:1.75}
+  #errBox{position:fixed;left:8px;right:8px;top:calc(8px + env(safe-area-inset-top));z-index:30;background:rgba(80,10,10,.85);color:#ffd9d0;
+    font:12px/1.5 monospace;padding:8px 10px;border-radius:4px;white-space:pre-wrap;display:none}
   #arrive{position:fixed;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;
     pointer-events:none;opacity:0;transition:opacity 4s}
   .arr-sub{color:#d9c6a6;font-size:14px;letter-spacing:.3em;margin-bottom:16px}
@@ -68,6 +79,7 @@
 <canvas id="cockpit"></canvas>
 <div id="dim"></div>
 <div id="msg">おやすみなさい</div>
+<div id="errBox"></div>
 <button id="afterBtn">ふりかえりに答える</button>
 <div id="arrive"><div class="arr-sub">目的地に到着しました</div><div class="arr-sign" id="arriveName"></div></div>
 
@@ -75,6 +87,10 @@
   <div class="card">
     <h1>夜の高速</h1>
     <div class="sub">高速道路を、ただ一定の速度で走り続けます。<br>操作は不要です。部屋を暗くして、ぼんやり眺めてください。</div>
+    <div class="hint" id="installHint" hidden>
+      <b>全画面で使うには</b>：Safari 下の共有ボタン（□↑）→「ホーム画面に追加」→ ホーム画面のアイコンから開いてください。<br>
+      ※ホーム画面から開いたアプリは Safari とは記録が別になるので、参加者登録はアイコンから開いた方で行ってください。
+    </div>
     <div class="row"><span>速度</span>
       <select id="tSpeed"><option value="80">80 km/h</option><option value="90" selected>90 km/h</option><option value="100">100 km/h</option></select></div>
     <div class="row"><span>時間帯</span>
@@ -183,6 +199,17 @@
   <div class="row"><button id="pPause">一時停止</button><button id="pFull">全画面</button></div>
 </div>
 
+<script>
+// 予期しないエラーを画面に表示（スマホ実機での不具合調査用）
+(function(){
+  const show = msg => { const el = document.getElementById('errBox'); if (!el) return;
+    el.style.display = 'block'; el.textContent += (el.textContent ? '
+' : 'エラーが起きました（この画面のスクリーンショットを送ってください）
+') + msg; };
+  addEventListener('error', e => show((e.message || 'error') + (e.filename ? ' @' + e.filename.split('/').pop() + ':' + e.lineno : '')));
+  addEventListener('unhandledrejection', e => show('Promise: ' + (e.reason && e.reason.message || e.reason)));
+})();
+</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 "use strict";
@@ -193,6 +220,12 @@ const CFG = {
   fadeSec: 120,         // タイマー終了前のフェードアウト秒数
   pixelRatioMax: 1.5,   // 描画解像度の上限（重い場合は1に）
 };
+// 端末の判定
+const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
+const IS_MOBILE = IS_IOS || /Mobi|Android/.test(navigator.userAgent);
+const IS_STANDALONE = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches;
+const CAN_FULLSCREEN = !!(document.documentElement.requestFullscreen && document.fullscreenEnabled);
+if (IS_MOBILE){ CFG.pixelRatioMax = 1; CFG.aheadChunks = 5; }   // スマホでは解像度と先読みを控えめに
 const CH = 100, STEP = 2;           // チャンク長 / サンプル間隔 (m)
 const FOG = new THREE.Color(0.028, 0.032, 0.048);
 
@@ -1696,7 +1729,7 @@ function drawCockpit(env, dt){
   c2.beginPath(); c2.moveTo(w*0.36,h*0.785); c2.bezierCurveTo(w*0.40,h*0.705,w*0.60,h*0.705,w*0.64,h*0.78); c2.closePath(); c2.fill();
   c2.beginPath(); c2.moveTo(w*0.36,h*0.785); c2.bezierCurveTo(w*0.40,h*0.705,w*0.60,h*0.705,w*0.64,h*0.78); c2.stroke();
   // メーター
-  const kmh = Math.round(speed*3.6), r = h*0.05, gy = h*0.86;
+  const kmh = Math.round(speed*3.6), r = Math.min(h*0.05, w*0.045), gy = h*0.86;   // 縦画面でも2つのメーターが重ならない大きさ
   c2.lineWidth = Math.max(1, h*0.003);
   for (const [cx, val, max] of [[w*0.445, 0.28, 1], [w*0.555, kmh, 180]]){
     c2.strokeStyle = 'rgba(255,150,60,0.28)';
@@ -1809,6 +1842,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && st
 
 $('go').onclick = () => {
   if (!expReady()) return;
+  if (IS_MOBILE && CAN_FULLSCREEN && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(()=>{});
   settings.speed = +$('tSpeed').value; settings.timer = +$('tTimer').value; settings.vol = +$('tVol').value;
   settings.bri = +$('tBri').value; settings.dash = +$('tDash').value;
   settings.rvol = +$('tRVol').value; settings.netUrl = $('tNet').value.trim(); saveSettings();
@@ -1828,7 +1862,12 @@ $('pTimerOff').onclick = () => { timerEnd = 0; };
 $('pPause').onclick = () => togglePause();
 $('pFull').onclick = () => toggleFull();
 function togglePause(){ paused = !paused; $('pPause').textContent = paused ? '再開' : '一時停止'; }
-function toggleFull(){ document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(()=>{}); }
+function toggleFull(){
+  if (!CAN_FULLSCREEN) return;
+  document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(()=>{});
+}
+$('pFull').hidden = !CAN_FULLSCREEN;
+$('installHint').hidden = !(IS_IOS && !IS_STANDALONE);
 
 setInterval(() => {
   if (!started) return;
@@ -1877,6 +1916,7 @@ const EXP_CFG = {
                                   // ↑ GAS ウェブアプリの URL（空なら端末内に保存し、CSV で書き出し）
   TOKEN: 'highway-drive-2026',    // GAS 側の TOKEN と同じ文字列
   SURVEY_WITHIN_H: 36,            // この時間内の記録だけ翌朝アンケートの対象にする
+  USE_CONTROL: false,             // true にすると「ドライブ」と比較用の「静止画」を夜ごとに交互に割り当てる
   EXP_MIN: 30,                    // 実験中のタイマー（分）。この時点で到着地を表示する
   ARRIVAL_SEC: 120,               // 到着表示のあと、画面が暗くなるまでの秒数
   // 到着地の候補。毎回ここからランダムに選び、翌朝の確認では残りを誤答の選択肢に使う
@@ -1917,6 +1957,7 @@ addEventListener('online', expFlush);
 
 // ---- 条件の割り当て：夜ごとに交互、参加者IDで始まりの条件を入れ替え（カウンターバランス） ----
 function nextCondition(){
+  if (!EXP_CFG.USE_CONTROL) return 'drive';
   const n = expSessions.filter(s => s.participant_id === participant.id).length;
   const flip = participant.id.charCodeAt(participant.id.length-1) % 2;
   return (n + flip) % 2 === 0 ? 'drive' : 'still';
@@ -1972,7 +2013,12 @@ function expStart(){
   // 30分で到着 → 2分かけて暗くなり終了（画面ON維持を解除するので、その後は端末の自動ロックで画面が消える）
   timerEnd = curSession.arrive_ms + EXP_CFG.ARRIVAL_SEC*1000;
   $('pTimerOff').disabled = true;                  // 実験中はタイマーを解除できない
-  if (condition === 'still'){ controlMode = true; ctrlFrames = 0; muted = true; speed = 0; paused = true; }
+  if (condition === 'still'){
+    controlMode = true; ctrlFrames = 0; muted = true; speed = 0; paused = true;
+    $('msg').innerHTML = '今夜は比較用の静止画です<br>景色は動かず、音も鳴りません<br>このままお休みください';
+    $('msg').style.textAlign = 'center'; $('msg').style.lineHeight = '2.2';
+    setTimeout(() => $('msg').style.opacity = 0.75, 1500); setTimeout(() => $('msg').style.opacity = 0, 9000);
+  }
 }
 // 到着地の表示（起きていたかを翌朝確かめるための手がかり）
 setInterval(() => {
