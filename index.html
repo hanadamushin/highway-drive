@@ -62,6 +62,10 @@
   #afterBtn{position:fixed;left:50%;bottom:12%;transform:translateX(-50%);z-index:6;padding:12px 22px;opacity:0;
     pointer-events:none;transition:opacity 1.5s;background:#0b0b0f;color:#9c8566;border:1px solid #3a3122;letter-spacing:.15em}
   #afterBtn.show{opacity:.7;pointer-events:auto}
+  .steps{padding-left:22px;margin:12px 0;font-size:13.5px;line-height:1.9}
+  .steps li{margin-bottom:8px}
+  .steps small{opacity:.6}
+  .ico{display:inline-flex;vertical-align:-3px;border:1px solid #6b5536;border-radius:4px;padding:1px 3px;color:#e8c89a}
   .hint{margin:0 0 18px;padding:10px 12px;border:1px solid #4a3c26;border-radius:4px;background:rgba(60,44,20,.35);font-size:12.5px;line-height:1.75}
   #errBox{position:fixed;left:8px;right:8px;top:calc(8px + env(safe-area-inset-top));z-index:30;background:rgba(80,10,10,.85);color:#ffd9d0;
     font:12px/1.5 monospace;padding:8px 10px;border-radius:4px;white-space:pre-wrap;display:none}
@@ -130,6 +134,32 @@
     <button class="go" id="go">出 発</button>
     <div class="keys">F 全画面 ／ Space 一時停止 ／ M ミュート ／ H ダッシュボード ／ R ラジオ切替 ／ T 時間帯 ／ W 天気<br>
       タイマー終了時は最後の2分で音と画面がゆっくり消えます。</div>
+  </div>
+</div>
+
+<div class="modal" id="installModal" hidden style="z-index:25">
+  <div class="card">
+    <h2>はじめに：ホーム画面に追加してください</h2>
+    <p>ブラウザのままだと、上下にアドレスバーやタブが出て画面が狭くなります。ホーム画面に追加すると、アプリのように<b>全画面</b>で使えます。</p>
+    <div id="installIOS" hidden>
+      <ol class="steps">
+        <li>画面の下（または上）にある <span class="ico"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 12v8h14v-8"/></svg></span> 共有ボタンを押す<br>
+          <small>見当たらないときは「…」ボタン →「共有」</small></li>
+        <li>メニューを下にスクロールして <b>「ホーム画面に追加」</b> を押す</li>
+        <li>「Webアプリとして開く」がオンになっていることを確認して <b>「追加」</b></li>
+        <li>ホーム画面にできた <b>「夜の高速」</b> のアイコンから開き直す</li>
+      </ol>
+    </div>
+    <div id="installAndroid" hidden>
+      <button class="sub" id="btnInstall" hidden>ホーム画面に追加する</button>
+      <ol class="steps" id="installAndroidSteps">
+        <li>右上の <b>︙</b>（メニュー）を押す</li>
+        <li><b>「ホーム画面に追加」</b> または <b>「アプリをインストール」</b> を押す</li>
+        <li>ホーム画面にできた <b>「夜の高速」</b> のアイコンから開き直す</li>
+      </ol>
+    </div>
+    <p class="note">※ホーム画面から開いたアプリと、このブラウザでは記録が別になります。参加者登録とアンケートは、必ずアイコンから開いた方で行ってください。</p>
+    <div class="row"><span></span><button class="linkbtn" id="installSkip">このままブラウザで使う</button></div>
   </div>
 </div>
 
@@ -1868,6 +1898,21 @@ function toggleFull(){
 }
 $('pFull').hidden = !CAN_FULLSCREEN;
 $('installHint').hidden = !(IS_IOS && !IS_STANDALONE);
+// スマホのブラウザで開いたら、最初にホーム画面への追加を案内する
+let installEvt = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('btnInstall').hidden = false; $('installAndroidSteps').hidden = true; });
+if (IS_MOBILE && !IS_STANDALONE){
+  $(IS_IOS ? 'installIOS' : 'installAndroid').hidden = false;
+  $('installModal').hidden = false;
+}
+$('installSkip').onclick = () => { $('installModal').hidden = true; };
+$('btnInstall').onclick = async () => {
+  if (!installEvt) return;
+  installEvt.prompt();
+  const r = await installEvt.userChoice.catch(() => null);
+  installEvt = null; $('btnInstall').hidden = true; $('installAndroidSteps').hidden = false;
+  if (r && r.outcome === 'accepted') $('installAndroidSteps').innerHTML = '<li>追加しました。ホーム画面の <b>「夜の高速」</b> のアイコンから開き直してください。</li>';
+};
 
 setInterval(() => {
   if (!started) return;
