@@ -1988,6 +1988,8 @@ function expSend(type, data){
 }
 let flushing = false;
 async function expFlush(){
+  // 手元での動作確認（localhost など）からは本番のスプレッドシートに送らない
+  if (/^(localhost|127.|[::1])/.test(location.hostname) || location.protocol === 'file:') return;
   if (!EXP_CFG.GAS_URL || flushing || !outbox.length || !navigator.onLine) return;
   flushing = true;
   try {
@@ -2082,7 +2084,7 @@ function expEnd(reason, beacon){
   });
   xs.set('sessions', expSessions);
   const item = { type: 'session_end', data: curSession, token: EXP_CFG.TOKEN };
-  if (beacon && EXP_CFG.GAS_URL && navigator.sendBeacon && navigator.sendBeacon(EXP_CFG.GAS_URL, JSON.stringify(item))) return;
+  if (beacon && EXP_CFG.GAS_URL && !/^(localhost|127.)/.test(location.hostname) && navigator.sendBeacon && navigator.sendBeacon(EXP_CFG.GAS_URL, JSON.stringify(item))) return;
   expSend('session_end', curSession);
 }
 addEventListener('pagehide', () => expEnd('closed', true));
