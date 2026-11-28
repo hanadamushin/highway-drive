@@ -1968,6 +1968,7 @@ const EXP_CFG = {
   // （毎回「小林」に固定したい場合は ['小林'] だけにする。ただし2回目以降は答えを知られてしまう）
   DESTINATIONS: ['小林', 'えびの', '人吉', '都城', '高原', '八代', '高鍋', '鹿屋'],
 };
+const IS_LOCAL_TEST = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) || location.protocol === 'file:';
 const xs = {
   get(k, d){ try { const v = localStorage.getItem('hd_' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
   set(k, v){ try { localStorage.setItem('hd_' + k, JSON.stringify(v)); } catch (e) {} },
@@ -1989,7 +1990,7 @@ function expSend(type, data){
 let flushing = false;
 async function expFlush(){
   // 手元での動作確認（localhost など）からは本番のスプレッドシートに送らない
-  if (/^(localhost|127.|[::1])/.test(location.hostname) || location.protocol === 'file:') return;
+  if (IS_LOCAL_TEST) return;
   if (!EXP_CFG.GAS_URL || flushing || !outbox.length || !navigator.onLine) return;
   flushing = true;
   try {
@@ -2084,7 +2085,7 @@ function expEnd(reason, beacon){
   });
   xs.set('sessions', expSessions);
   const item = { type: 'session_end', data: curSession, token: EXP_CFG.TOKEN };
-  if (beacon && EXP_CFG.GAS_URL && !/^(localhost|127.)/.test(location.hostname) && navigator.sendBeacon && navigator.sendBeacon(EXP_CFG.GAS_URL, JSON.stringify(item))) return;
+  if (beacon && EXP_CFG.GAS_URL && !IS_LOCAL_TEST && navigator.sendBeacon && navigator.sendBeacon(EXP_CFG.GAS_URL, JSON.stringify(item))) return;
   expSend('session_end', curSession);
 }
 addEventListener('pagehide', () => expEnd('closed', true));
